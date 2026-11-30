@@ -16,7 +16,7 @@
 #
 # Fixture harness for the load-image action's payload resolution, the canonical
 # load Dockerfile's contract, and the entrypoint's control flow. No Docker daemon,
-# no network. Fails fast: the first broken assertion stops the run with a
+# no network beyond loopback. Fails fast: the first broken assertion stops the run with a
 # non-zero exit.
 #
 # Usage:
@@ -111,8 +111,10 @@ IMG="$TMP/image"
 mkdir -p "$IMG/bin" "$IMG/loader/deployments/scripts"
 touch "$IMG/loader/deployments/scripts/DeploySharedSchemas.py"
 # The stub answers the /info probe from PROBE, records loader argv, and exits with LOADER_RC
-# after printing LOADER_OUT. Heredoc programs (the probe and the token exchange) arrive as
-# "python3 -" with the program on stdin; the loader arrives as a path.
+# after printing LOADER_OUT. Heredoc programs (the probe, the token exchange, and the
+# authorization reads) arrive as "python3 -" with the program on stdin; the loader arrives
+# as a path. The authorization reads run on the real interpreter.
+REAL_PYTHON="$(command -v python3)"
 cat > "$IMG/bin/python3" <<'STUB'
 #!/bin/sh
 if [ "$1" = "-" ]; then
@@ -120,6 +122,7 @@ if [ "$1" = "-" ]; then
   case "$prog" in
     *urlopen*INFO_URL*) [ "${PROBE:-200}" = "200" ] && exit 0 || exit 1 ;;
     *client_assertion*) echo "exchanged-token"; echo "exchange" >> "$STUB_LOG"; exit 0 ;;
+    *AUTHZ_READS*) echo "authz" >> "$STUB_LOG"; printf '%s\n' "$prog" | "$REAL_PYTHON" -I -; exit $? ;;
   esac
   exit 99
 fi
@@ -133,7 +136,7 @@ run_entrypoint() {  # extra env assignments..., then entrypoint args after --
   local envs=()
   while [ $# -gt 0 ] && [ "$1" != "--" ]; do envs+=("$1"); shift; done
   [ $# -gt 0 ] && shift
-  env -u BEARER_TOKEN PATH="$IMG/bin:$PATH" STUB_LOG="$IMG/stub.log" LOADER_HOME="$IMG/loader" TMPDIR="$IMG" \
+  env -u BEARER_TOKEN -u DATA_PARTITION REAL_PYTHON="$REAL_PYTHON" PATH="$IMG/bin:$PATH" STUB_LOG="$IMG/stub.log" LOADER_HOME="$IMG/loader" TMPDIR="$IMG" \
     WAIT_SECONDS=1 SCHEMA_URL="http://schema.test/api/schema-service/v1/" ${envs[@]+"${envs[@]}"} sh "$ENTRYPOINT" "$@"
 }
 
@@ -155,6 +158,9 @@ grep -q '"resource":' "$ENTRYPOINT" || die "the v1 exchange takes a resource, no
 grep -q 'oauth2/v2.0' "$ENTRYPOINT" && die "no v2 endpoint: its tokens omit appid"
 ok "workload identity exchange"
 
+grep -q '^authz' "$IMG/stub.log" && die "no DATA_PARTITION must skip the authorization reads"
+ok "authorization reads skipped without DATA_PARTITION"
+
 RC=0; run_entrypoint BEARER_TOKEN=abc PROBE=503 -- >/dev/null 2>&1 || RC=$?
 [ "$RC" -eq 1 ] || die "a service that never answers 200 must exit 1, got $RC"
 grep -q '^loader' "$IMG/stub.log" && die "the loader must not run before the service answers"
@@ -163,6 +169,84 @@ ok "wait deadline"
 RC=0; run_entrypoint BEARER_TOKEN=abc LOADER_RC=1 -- >/dev/null 2>&1 || RC=$?
 [ "$RC" -eq 1 ] || die "a loader failure must propagate, got $RC"
 ok "loader exit code mapping"
+
+note "entrypoint: authorization reads against a loopback schema service"
+# Answers each read with the next status from CODES; the last one repeats, and 0 drops
+# the connection. AUTHZ_SERVER_DELAY delays each answer.
+cat > "$TMP/authz-server.py" <<'SERVER'
+import http.server, os, sys, time
+codes, log, port_file = [int(c) for c in sys.argv[1].split(",")], sys.argv[2], sys.argv[3]
+delay = float(os.environ.get("AUTHZ_SERVER_DELAY", "0"))
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        code = codes.pop(0) if len(codes) > 1 else codes[0]
+        with open(log, "a") as fh:
+            fh.write(f"{code} {self.path} {self.headers.get('Authorization')} {self.headers.get('data-partition-id')}\n")
+        time.sleep(delay)
+        if code == 0:
+            self.close_connection = True
+            return
+        self.send_response(code)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+    def log_message(self, *args):
+        pass
+server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+with open(port_file + ".tmp", "w") as fh:
+    fh.write(str(server.server_address[1]))
+os.rename(port_file + ".tmp", port_file)
+server.serve_forever()
+SERVER
+run_authz() {  # codes, then extra env assignments
+  local codes="$1" port_file="$TMP/authz-port" pid rc=0
+  shift
+  rm -f "$port_file"; : > "$TMP/authz.log"
+  "$REAL_PYTHON" -I "$TMP/authz-server.py" "$codes" "$TMP/authz.log" "$port_file" &
+  pid=$!
+  for _ in $(seq 1 50); do [ -f "$port_file" ] && break; sleep 0.1; done
+  [ -f "$port_file" ] || die "loopback schema service did not start"
+  run_entrypoint BEARER_TOKEN=abc DATA_PARTITION=opendes AUTHZ_READS=5 AUTHZ_RETRY_SECONDS=0 \
+    "SCHEMA_URL=http://127.0.0.1:$(cat "$port_file")/api/schema-service/v1" "$@" -- > "$TMP/authz.out" 2>&1 || rc=$?
+  kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null || true
+  return "$rc"
+}
+
+run_authz 404 || die "a missing schema is an authorized read: $(cat "$TMP/authz.out")"
+[ "$(wc -l < "$TMP/authz.log" | tr -d ' ')" -eq 5 ] || die "expected exactly AUTHZ_READS reads: $(cat "$TMP/authz.log")"
+sort -u "$TMP/authz.log" | grep -qx '404 /api/schema-service/v1/schema/osdu:wks:AbstractAccessControlList:1.0.0 Bearer abc opendes' || die "reads must carry the token and partition: $(cat "$TMP/authz.log")"
+grep -q '^loader' "$IMG/stub.log" || die "the loader must run once the reads are authorized"
+ok "authorized reads release the loader"
+
+run_authz 200,404,200,401,404,404,404,404,403,404 || die "a replica that recovers must release the loader: $(cat "$TMP/authz.out")"
+[ "$(wc -l < "$TMP/authz.log" | tr -d ' ')" -eq 14 ] || die "each rejection must restart the count: $(cat "$TMP/authz.log")"
+grep -q 'read 4 of 5 -> 401' "$TMP/authz.out" || die "a rejection must name its status: $(cat "$TMP/authz.out")"
+ok "one rejection restarts the count"
+
+for code in 0 401 403 500; do
+  RC=0; run_authz "404,404,$code" AUTHZ_WAIT_SECONDS=3 AUTHZ_RETRY_SECONDS=1 || RC=$?
+  [ "$RC" -eq 1 ] || die "reads that stay at $code must exit 1, got $RC"
+  grep -q "read 3 of 5 -> $code" "$TMP/authz.out" || die "status $code must be rejected as a read, not only by the deadline: $(cat "$TMP/authz.out")"
+  grep -q 'nothing was loaded' "$TMP/authz.out" || die "the failure must say nothing was loaded"
+  grep -q '^loader' "$IMG/stub.log" && die "the loader must not run while reads answer $code"
+done
+ok "reads that are never authorized stop the load before any write"
+
+RC=0; started=$(date +%s)
+AUTHZ_SERVER_DELAY=0.5 run_authz 404 AUTHZ_READS=40 AUTHZ_WAIT_SECONDS=2 || RC=$?
+[ "$RC" -eq 1 ] || die "slow authorized reads past the deadline must exit 1, got $RC"
+[ $(( $(date +%s) - started )) -lt 10 ] || die "slow reads must not outlast AUTHZ_WAIT_SECONDS"
+ok "slow reads stop at the deadline"
+
+for bad in AUTHZ_READS=0 AUTHZ_READS=ten AUTHZ_WAIT_SECONDS=10m; do
+  RC=0; run_authz 404 "$bad" || RC=$?
+  [ "$RC" -eq 1 ] || die "$bad must exit 1, got $RC"
+  grep -q '^loader' "$IMG/stub.log" && die "$bad must not reach the loader"
+done
+ok "invalid settings stop the load"
+
+grep -q 'AUTHZ_READS:-30}' "$ENTRYPOINT" || die "AUTHZ_READS must default to 30"
+grep -q 'AUTHZ_WAIT_SECONDS:-600}' "$ENTRYPOINT" || die "AUTHZ_WAIT_SECONDS must default to 600, past the 300s a partition miss is cached"
+ok "authorization defaults"
 
 RC=0; env -u SCHEMA_URL PATH="$IMG/bin:$PATH" sh "$ENTRYPOINT" >/dev/null 2>&1 || RC=$?
 [ "$RC" -ne 0 ] || die "missing SCHEMA_URL must fail"

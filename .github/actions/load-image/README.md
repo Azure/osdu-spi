@@ -58,7 +58,14 @@ resolves the payload relative to the loader's own file.
    `TOKEN_RESOURCE` (default `https://management.azure.com/`), with the
    standard library only. The v1 endpoint is deliberate: the services read
    `appid`, which v2 tokens omit.
-3. Runs `DeploySharedSchemas.py -u ${SCHEMA_URL}/schemas/system`. The loader's
+3. When `DATA_PARTITION` is set, waits for `AUTHZ_READS` (default 30) consecutive
+   authorized schema reads in that partition, up to `AUTHZ_WAIT_SECONDS` (default
+   600), and exits 1 without writing when they never come. An entitlements replica
+   can reject a partition for minutes while its peers accept it, and the loader
+   writes past a 401. A read costs the same entitlements lookup as a write; 200 and
+   404 both count as authorized. The caller needs `service.schema-service.viewers`
+   in the partition as well as the system schema editors group.
+4. Runs `DeploySharedSchemas.py -u ${SCHEMA_URL}/schemas/system`. The loader's
    exit status is the verdict; it treats an already PUBLISHED schema as loaded,
    so a re-run against a loaded service passes.
 
