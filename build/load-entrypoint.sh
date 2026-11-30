@@ -14,7 +14,8 @@
 # limitations under the License.
 
 # Entrypoint for build/load.Dockerfile. Waits for the schema service, obtains a bearer
-# token, and runs upstream's DeploySharedSchemas.py against the system schemas endpoint.
+# token, waits until the service authorizes it consistently, and runs upstream's
+# DeploySharedSchemas.py against the system schemas endpoint.
 # Arguments are appended to the loader verbatim. The loader's exit status is the verdict:
 # it treats a schema that is already PUBLISHED as loaded, so a re-run passes.
 #
@@ -22,7 +23,10 @@
 #      BEARER_TOKEN (optional, skips the exchange), otherwise AZURE_TENANT_ID,
 #      AZURE_CLIENT_ID and AZURE_FEDERATED_TOKEN_FILE as the workload identity webhook
 #      injects them; TOKEN_RESOURCE (default https://management.azure.com/, the
-#      v1 resource the token is minted for), WAIT_SECONDS (default 2700).
+#      v1 resource the token is minted for), WAIT_SECONDS (default 2700),
+#      DATA_PARTITION (the partition the service authorizes system schemas in; unset
+#      skips the authorization wait), AUTHZ_READS (default 30), AUTHZ_WAIT_SECONDS
+#      (default 600), AUTHZ_RETRY_SECONDS (default 5).
 set -u
 
 LOADER_HOME="${LOADER_HOME:-/loader}"
@@ -93,6 +97,59 @@ case "$BEARER_TOKEN" in
   *) BEARER_TOKEN="Bearer $BEARER_TOKEN" ;;
 esac
 export BEARER_TOKEN
+
+# The loader writes past a 401, so one entitlements replica rejecting the partition would
+# register schema versions out of order. One read proves one replica; 404 is authorized.
+if [ -n "${DATA_PARTITION:-}" ]; then
+  AUTHZ_READS="${AUTHZ_READS:-30}"
+  AUTHZ_WAIT_SECONDS="${AUTHZ_WAIT_SECONDS:-600}"
+  AUTHZ_RETRY_SECONDS="${AUTHZ_RETRY_SECONDS:-5}"
+  for value in "$AUTHZ_READS" "$AUTHZ_WAIT_SECONDS" "$AUTHZ_RETRY_SECONDS"; do
+    case "$value" in
+      ''|*[!0-9]*) echo "ERROR: AUTHZ_READS, AUTHZ_WAIT_SECONDS and AUTHZ_RETRY_SECONDS must be whole numbers" >&2; exit 1 ;;
+    esac
+  done
+  [ "$AUTHZ_READS" -gt 0 ] || { echo "ERROR: AUTHZ_READS must be at least 1" >&2; exit 1; }
+  AUTHZ_URL="$BASE/schema/osdu:wks:AbstractAccessControlList:1.0.0"
+  echo "Waiting for ${AUTHZ_READS} consecutive authorized reads in ${DATA_PARTITION}..."
+  start_ts=$(date +%s)
+  deadline=$(( start_ts + AUTHZ_WAIT_SECONDS ))
+  until AUTHZ_URL="$AUTHZ_URL" AUTHZ_READS="$AUTHZ_READS" AUTHZ_DEADLINE="$deadline" DATA_PARTITION="$DATA_PARTITION" python3 - <<'PY'
+import os, sys, time, urllib.error, urllib.request
+request = urllib.request.Request(
+    os.environ["AUTHZ_URL"],
+    headers={
+        "Accept": "application/json",
+        "Authorization": os.environ["BEARER_TOKEN"],
+        "data-partition-id": os.environ["DATA_PARTITION"],
+    },
+)
+reads = int(os.environ["AUTHZ_READS"])
+deadline = int(os.environ["AUTHZ_DEADLINE"])
+for read in range(1, reads + 1):
+    if read > 1 and time.time() >= deadline:
+        print(f"  deadline reached before read {read} of {reads}", flush=True)
+        sys.exit(1)
+    try:
+        code = urllib.request.urlopen(request, timeout=10).getcode()
+    except urllib.error.HTTPError as exc:
+        code = exc.code
+    except Exception:
+        code = 0
+    if code not in (200, 404):
+        print(f"  read {read} of {reads} -> {code}", flush=True)
+        sys.exit(1)
+PY
+  do
+    elapsed=$(( $(date +%s) - start_ts ))
+    if [ "$elapsed" -ge "$AUTHZ_WAIT_SECONDS" ]; then
+      echo "ERROR: schema service did not authorize ${AUTHZ_READS} consecutive reads in ${DATA_PARTITION} after ${elapsed}s; nothing was loaded" >&2
+      exit 1
+    fi
+    sleep "$AUTHZ_RETRY_SECONDS"
+  done
+  echo "Authorized after $(( $(date +%s) - start_ts ))s."
+fi
 
 echo "Loading shared schemas into ${SYSTEM_URL}..."
 # Redirect then cat, so $? is the loader's exit status and not a pipe's.
