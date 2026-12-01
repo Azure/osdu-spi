@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.0.1](https://github.com/Azure/osdu-spi/compare/v2.0.0...v2.0.1) (2026-12-01)
+
+
+### 📚 Documentation
+
+* **adr:** Define milestone major versions in ADR-046 ([18d6b2e](https://github.com/Azure/osdu-spi/commit/18d6b2e3d8badfd17fbb03f9409acbefbdc99b09))
+* **adr:** Take a shared major version at each milestone ([95cb082](https://github.com/Azure/osdu-spi/commit/95cb08264cf731af1c04d1b486a03be84efdc658))
+* **release:** Add 2.0.0 release notes ([17632de](https://github.com/Azure/osdu-spi/commit/17632dec5f4051b8485846181d365f67e508c123))
+* **release:** Add 2.0.0 release notes and index page ([b43a2c6](https://github.com/Azure/osdu-spi/commit/b43a2c608994dc2386da9868cf4c65b0e24315dc))
+* **release:** Clarify per-service versioning between milestones ([4067f99](https://github.com/Azure/osdu-spi/commit/4067f99d41dd2a0dcde2db6877f8fd1b891113b4))
+
 ## [2.0.0](https://github.com/Azure/osdu-spi/compare/v1.5.0...v2.0.0) (2026-12-01)
 
 
