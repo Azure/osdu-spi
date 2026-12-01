@@ -8,10 +8,9 @@ A milestone release records exactly which service versions, images and community
 
 ## Versions
 
-- **2.0.0** put every service on one version number.
-- **Between milestones**, each service releases on its own. Fixes and features are 2.x releases of that service, so versions move apart again. A breaking change moves that service alone to its next major version.
-- **The next milestone** is planned to follow the community's: when OSDU freezes a release, the services are cut from that code.
-- **A service that joins** appears in the next milestone's bill of materials.
+- **At a milestone**, every service takes the same new major version. A milestone follows a community release: when OSDU freezes a release, the services are cut from that code.
+- **Between milestones**, each service releases on its own. Fixes and features are releases within the milestone's major, so versions move apart again. A breaking change moves that service alone to its next major version, so the next milestone's number can skip.
+- **A service that joins** between milestones starts on the current milestone's major version.
 
 ## What a release page holds
 
