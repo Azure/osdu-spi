@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-11-04)
+Accepted (2026-11-04), amended 2026-12-01
 
 ## Context
 
@@ -17,6 +17,7 @@ Each service fork releases on its own through release-please, and nothing record
 - **Images** are recorded by digest for the service image and, when present, its `-acceptance` and `-load` images, read at the version tag. A fork whose version tag does not point at the image built from its release commit is excluded.
 - **`upstreamSha`** comes from the nearest generated commit on the release tag's first-parent history that carries an `Upstream-Sha` trailer. If the nearest step brings in generated commits with more than one distinct value, the run fails.
 - **`toolchain`** is a neutral map of the pins found in the build files at the tag, so other archetypes (ADR-044) add keys rather than fields.
+- **A one-time alignment** to a shared major version uses a `Release-As` footer on one commit in each repository, never the synced config. The footer is not synced and stops applying once that release is cut. The stack uses its own `release-as` config key and removes it after the release. Versions diverge again with each repository's next release; the fleet release is the lasting record of the aligned set.
 - **Publishing** builds the whole BOM first. A release that already exists with identical `bom.json` is a no-op; any difference fails the run. A fleet release is never edited, deleted, or marked latest.
 
 The BOM records what was released and which stack version was current. It does not record what any environment runs: the stack deploys each fork's `main-snapshot` digest, not its release tag.
@@ -33,6 +34,7 @@ The BOM records what was released and which stack version was current. It does n
 - `upstreamRepository` needs the release app to read each fork's `UPSTREAM_REPO_URL` variable; without that it is null.
 - `stack` is the stack's latest release when the BOM is built, so a backdated BOM records today's stack version.
 - A private `-acceptance` or `-load` package reads as absent and is not recorded.
+- A one-time alignment does not reach a fork onboarded later, and its major bump does not by itself mark a breaking change.
 
 ## Alternatives Considered
 
