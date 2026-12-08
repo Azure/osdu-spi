@@ -102,7 +102,11 @@ naming the offending key — the resolver refuses to guess.
 descriptor's own `service.name`: a descriptor can name the roles of its own
 service only. The stack decides which identity plays each role and publishes
 the assignment under `test_roles`. A stack that publishes no `test_roles`
-leaves every role binding env-not-ready in run mode.
+leaves `role:<ROLE>:id` env-not-ready in run mode unless a variable overrides
+it. `role:<ROLE>:token` still resolves from `RESOLVER_ROLE_<ROLE>_TOKEN`, but
+the lane and `spi test` mint that variable only for a role the facts assign to
+an identity, so on such a stack it stays unset and the binding is
+env-not-ready too.
 
 The fact locations live in one table (`FACT_PATHS` / `PARTITION_FACT_KEYS`),
 so an envelope rename is a one-line change. A fact an environment does not
