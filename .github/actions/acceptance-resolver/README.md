@@ -6,10 +6,12 @@ The resolver behind ADR-040. It joins the fork-owned service descriptor
 Vault secret values into the environment map an acceptance suite runs with —
 an `.env` file suitable for `docker run --env-file` (Maven does not read this file directly).
 
-This document is the resolver's contract. The source vocabulary, precedence,
-exit codes, and report schema below are frozen: descriptors in every service
-fork, the deploy lane, and the developer loop all depend on them, so changes
-here are breaking changes.
+This document is the resolver's contract. Descriptors in every service fork,
+the deploy lane, and the developer loop all depend on the source vocabulary,
+precedence, exit codes, and report schema below. Removing or changing the
+meaning of any of them is a breaking change. A new source or a new report field
+is additive: every existing descriptor resolves exactly as before, and the
+engine's minor version moves.
 
 ## Boundaries
 
@@ -93,6 +95,18 @@ naming the offending key — the resolver refuses to guess.
 | `token` | `RESOLVER_TOKEN`, the bearer the caller minted for this run: the deploy lane's per-run mint, or `spi token` on a laptop. No `default`: a default token is a secret in the repository |
 | `memberToken` | `RESOLVER_MEMBER_TOKEN`, the bearer minted for the stack's member identity, a plain user in `users` and each service's user group with no admin rights: the lane's per-run mint, or `spi token --member` on a laptop. Same rules as `token` |
 | `noAccessToken` | `RESOLVER_NO_ACCESS_TOKEN`, the bearer minted for the stack's no-access identity: the lane's per-run mint, or `spi token --no-access` on a laptop. Same rules as `token` |
+| `role:<ROLE>:token` | `RESOLVER_ROLE_<ROLE>_TOKEN`, the bearer of the identity that plays `ROLE` for this service: the lane's per-run mint, or `spi token --role <service>:<ROLE>` on a laptop. Same rules as `token`. When facts name another caller for the role (`test_roles.<service>.<ROLE>.caller` is not `role`), the binding is a miss: bind the deploy caller with `token` |
+| `role:<ROLE>:id` | `test_roles.<service>.<ROLE>.client_id` from facts, the client id of the identity that plays `ROLE` for this service, when that entry's `caller` is `role`. No `default`: it selects an identity |
+
+`ROLE` matches `^[A-Z][A-Z0-9_]{0,62}$`, and `<service>` is always the
+descriptor's own `service.name`: a descriptor can name the roles of its own
+service only. The stack decides which identity plays each role and publishes
+the assignment under `test_roles`. A stack that publishes no `test_roles`
+leaves `role:<ROLE>:id` env-not-ready in run mode unless a variable overrides
+it. `role:<ROLE>:token` still resolves from `RESOLVER_ROLE_<ROLE>_TOKEN`, but
+the lane and `spi test` mint that variable only for a role the facts assign to
+an identity, so on such a stack it stays unset and the binding is
+env-not-ready too.
 
 The fact locations live in one table (`FACT_PATHS` / `PARTITION_FACT_KEYS`),
 so an envelope rename is a one-line change. A fact an environment does not
@@ -163,7 +177,7 @@ Written to `--report` (and always attempted, even on failure):
 
 ```json
 {
-  "engine_version": "1.5.0",
+  "engine_version": "1.6.0",
   "report_schema": 1,
   "mode": "bind",
   "service": "partition",
@@ -182,7 +196,8 @@ Written to `--report` (and always attempted, even on failure):
     "timeout_minutes": 25,
     "requires": {"loads": [], "groups": []},
     "dependencies": [],
-    "forwards": []
+    "forwards": [],
+    "callers": ["token"]
   },
   "forwards": [],
   "key_vault": {"vault": "kv-name-from-facts", "secret_names": []},
@@ -195,6 +210,14 @@ Written to `--report` (and always attempted, even on failure):
 
 On failure `error` carries `{category, code, detail}` and the exit code
 follows the category.
+
+`contract.callers` lists every caller source any suite in the descriptor binds
+(`token`, `memberToken`, `noAccessToken`, `role:<ROLE>:token`), sorted, so a
+caller mints only the bearers the descriptor uses. Like `suites` and
+`suite_specs`, it covers the whole descriptor whatever `--suite` selects.
+
+`report_schema` moves only when an existing field changes meaning or goes away.
+A new field, such as `contract.callers` in engine 1.6.0, keeps it at 1.
 
 ## The descriptor, by example
 

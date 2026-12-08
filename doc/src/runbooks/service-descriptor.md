@@ -103,6 +103,8 @@ A binding maps an environment variable the suite reads to a source that supplies
 | `token` | The bearer token the caller supplies as `RESOLVER_TOKEN`: minted per run by the lane, or from `spi token` on a laptop | Access-token variables. No default allowed |
 | `memberToken` | The bearer for the stack's member identity, a plain user seeded into `users` and each service's user group with no admin rights, supplied as `RESOLVER_MEMBER_TOKEN`: minted per run by the lane, or from `spi token --member` on a laptop | A caller with user-level entitlements only, such as `NO_ACCESS_USER_TOKEN` for the `NO_ACCESS_USER` in a suite's `required-roles.json`. No default allowed |
 | `noAccessToken` | The bearer for the stack's no-access identity, which holds no entitlements, supplied as `RESOLVER_NO_ACCESS_TOKEN`: minted per run by the lane, or from `spi token --no-access` on a laptop | A caller with no entitlements at all, one the service should refuse outright. No default allowed |
+| `role:<ROLE>:token` | The bearer for the identity the stack assigns to `ROLE` for this service, supplied as `RESOLVER_ROLE_<ROLE>_TOKEN`: minted per run by the lane, or from `spi token --role <service>:<ROLE>` on a laptop | A caller the suite's `required-roles.json` names that the deploy, member, and no-access identities can't play, such as `ADMIN`. `ROLE` is uppercase letters, digits, and underscores. No default allowed |
+| `role:<ROLE>:id` | The client id of that identity, from `test_roles.<service>.<ROLE>` in the stack's facts | A suite that needs the caller's id as well as its bearer. No default allowed |
 | `static` | The literal `value` | Fixed settings such as an environment label |
 | `template` | The `value` with `${OTHER}` references to the suite's other bindings, rendered last; never to another `template` or a `keyvault:` binding | A URL built from the gateway and a fixed path |
 | `user` | Nothing from the stack; the caller's shell supplies it, or the declared `default` | A setting only a developer changes |
@@ -114,7 +116,7 @@ A binding maps an environment variable the suite reads to a source that supplies
 
 - Values from the stack, the caller, or a vault never appear in the file.
 - `static` and `template` bindings carry a `value`.
-- `user` and the seven sources the stack publishes (`gateway`, `gatewayHost`, `partition`, `openid`, `tenant`, `legalTag`, `domain`) accept a `default`, used when nothing else supplies a value. `token`, `memberToken`, `noAccessToken`, `keyvault:<name>`, `forward:<target>:host`, `forward:<target>:port`, `static`, and `template` don't.
+- `user` and the seven sources the stack publishes (`gateway`, `gatewayHost`, `partition`, `openid`, `tenant`, `legalTag`, `domain`) accept a `default`, used when nothing else supplies a value. `token`, `memberToken`, `noAccessToken`, `role:<ROLE>:token`, `role:<ROLE>:id`, `keyvault:<name>`, `forward:<target>:host`, `forward:<target>:port`, `static`, and `template` don't.
 
 A nonempty value in the caller's environment takes precedence over the descriptor; an empty value counts as unset. That's how a developer points a suite at a service running on their laptop without editing the descriptor.
 
@@ -157,6 +159,7 @@ A suite that runs its tests through Failsafe takes the same `systemPropertyVaria
     export RESOLVER_TOKEN=$(spi token)
     export RESOLVER_MEMBER_TOKEN=$(spi token --member)         # only if a suite binds memberToken
     export RESOLVER_NO_ACCESS_TOKEN=$(spi token --no-access)   # only if a suite binds noAccessToken
+    export RESOLVER_ROLE_ADMIN_TOKEN=$(spi token --role secret:ADMIN)   # one per role:<ROLE>:token a suite binds
     (
       set -euo pipefail
       python3 .github/actions/acceptance-resolver/resolve.py --contract-only \
