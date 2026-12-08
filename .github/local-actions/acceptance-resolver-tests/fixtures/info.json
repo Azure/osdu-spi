@@ -39,5 +39,11 @@
       "legal_tag": "second-public-usa-dataset-1"
     }
   ],
-  "suspended": false
+  "suspended": false,
+  "test_roles": {
+    "demo": {
+      "PRIVILEGED_USER": {"caller": "deploy", "client_id": "deploy-client-id", "groups": ["service.demo.editor"], "forbidden": ["service.demo.admin"], "distinct_from": []},
+      "ADMIN": {"caller": "role", "identity": "spi-demo-admin", "client_id": "admin-client-id", "groups": ["users", "service.demo.admin"], "forbidden": [], "distinct_from": []}
+    }
+  }
 }

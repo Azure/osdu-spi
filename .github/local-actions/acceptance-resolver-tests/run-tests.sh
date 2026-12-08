@@ -654,6 +654,63 @@ expect_fail "a member token default is a secret in the repository" 2 "default is
   engine --contract-only --descriptor "$TMP/member-default.yaml"
 ok "memberToken source"
 
+note "role: a role of the descriptor's own service, its bearer from RESOLVER_ROLE_<ROLE>_TOKEN and its id from test_roles"
+variant "$TMP/role.yaml" "TESTER_TOKEN: { source: user }" "ADMIN_TOKEN: { source: role:ADMIN:token }
+      ADMIN_ID: { source: role:ADMIN:id }
+      MEMBER_TOKEN: { source: memberToken }
+      RUN_TOKEN: { source: token }
+      RUN_TOKEN_AGAIN: { source: token }"
+ENV_RL="$TMP/role.env"
+RESOLVER_ROLE_ADMIN_TOKEN="tok-admin" RESOLVER_MEMBER_TOKEN="tok-member" RESOLVER_TOKEN="tok-minted" \
+  engine --mode run --descriptor "$TMP/role.yaml" --facts "$FACTS" --secrets "$SECRETS" \
+  --env-file "$ENV_RL" --report "$TMP/role.json" >/dev/null 2>&1 || die "role sources must resolve"
+[ "$(env_value "$ENV_RL" ADMIN_TOKEN)" = "tok-admin" ] || die "role token value wrong"
+[ "$(env_value "$ENV_RL" ADMIN_ID)" = "admin-client-id" ] || die "role id must read test_roles.<service>.<ROLE>.client_id"
+[ "$(report_field "$TMP/role.json" "r['contract']['callers']")" = "['memberToken', 'role:ADMIN:token', 'token']" ] \
+  || die "contract.callers must list each bound caller once, sorted, without role ids"
+[ "$(report_field "$TMP/happy.json" "r['contract']['callers']")" = "[]" ] || die "a descriptor that binds no caller reports none"
+expect_fail "run refuses without the role token" 3 "unresolved required bindings: ADMIN_TOKEN" "ENV_NOT_READY" \
+  env -u RESOLVER_ROLE_ADMIN_TOKEN RESOLVER_MEMBER_TOKEN="tok-member" RESOLVER_TOKEN="tok-minted" python3 "$ENGINE" --mode run --descriptor "$TMP/role.yaml" --facts "$FACTS" --secrets "$SECRETS" --env-file "$TMP/none.env"
+[ "$(report_field "$TMP/fail-report.json" "r['missing'][0]['reason']")" = "source role:ADMIN:token: set RESOLVER_ROLE_ADMIN_TOKEN to the demo ADMIN identity's bearer (spi token --role demo:ADMIN)" ] \
+  || die "missing role token must say how to supply it"
+expect_fail "run refuses an empty role token" 3 "unresolved required bindings: ADMIN_TOKEN" "ENV_NOT_READY" \
+  env RESOLVER_ROLE_ADMIN_TOKEN="" RESOLVER_MEMBER_TOKEN="tok-member" RESOLVER_TOKEN="tok-minted" python3 "$ENGINE" --mode run --descriptor "$TMP/role.yaml" --facts "$FACTS" --secrets "$SECRETS" --env-file "$TMP/none.env"
+expect_fail "an older stack publishes no test_roles" 3 "unresolved required bindings: ADMIN_ID" "ENV_NOT_READY" \
+  env RESOLVER_ROLE_ADMIN_TOKEN="tok-admin" RESOLVER_MEMBER_TOKEN="tok-member" RESOLVER_TOKEN="tok-minted" python3 "$ENGINE" --mode run --descriptor "$TMP/role.yaml" --facts "$FACTS_TODAY" --secrets "$SECRETS" --env-file "$TMP/none.env"
+[ "$(report_field "$TMP/fail-report.json" "r['missing'][0]['reason']")" = "source role:ADMIN:id: the environment publishes no demo ADMIN role identity (test_roles.demo.ADMIN)" ] \
+  || die "missing role id must name the stack fact"
+variant "$TMP/role-deploy.yaml" "TESTER_TOKEN: { source: user }" "PRIVILEGED_TOKEN: { source: role:PRIVILEGED_USER:token }"
+expect_fail "the deploy caller is not a role identity" 3 "unresolved required bindings: PRIVILEGED_TOKEN" "ENV_NOT_READY" \
+  env RESOLVER_ROLE_PRIVILEGED_USER_TOKEN="tok-x" python3 "$ENGINE" --mode run --descriptor "$TMP/role-deploy.yaml" --facts "$FACTS" --secrets "$SECRETS" --env-file "$TMP/none.env"
+[ "$(report_field "$TMP/fail-report.json" "r['missing'][0]['reason']")" = "source role:PRIVILEGED_USER:token: test_roles.demo.PRIVILEGED_USER is played by the deploy caller, not a role identity; bind source token for the deploy caller" ] \
+  || die "a deploy-played role must say to bind token"
+python3 -c "
+import json
+facts = json.load(open('$FACTS'))
+facts['test_roles'] = ['not', 'a', 'mapping']
+json.dump(facts, open('$TMP/facts-roles-list.json', 'w'))
+"
+expect_fail "a malformed test_roles is a facts contract failure" 4 "test_roles" "FACTS_INVALID" \
+  env RESOLVER_ROLE_ADMIN_TOKEN="tok-admin" RESOLVER_MEMBER_TOKEN="tok-member" RESOLVER_TOKEN="tok-minted" python3 "$ENGINE" --mode run --descriptor "$TMP/role.yaml" --facts "$TMP/facts-roles-list.json" --secrets "$SECRETS" --env-file "$TMP/none.env"
+variant "$TMP/role-default.yaml" "TESTER_TOKEN: { source: user }" 'ADMIN_TOKEN: { source: role:ADMIN:token, default: "x" }'
+expect_fail "a role token default is a secret in the repository" 2 "default is not valid for source role:ADMIN:token" "DESCRIPTOR_INVALID" \
+  engine --contract-only --descriptor "$TMP/role-default.yaml"
+variant "$TMP/role-id-default.yaml" "TESTER_TOKEN: { source: user }" 'ADMIN_ID: { source: role:ADMIN:id, default: "x" }'
+expect_fail "a role id default selects an identity in the repository" 2 "default is not valid for source role:ADMIN:id" "DESCRIPTOR_INVALID" \
+  engine --contract-only --descriptor "$TMP/role-id-default.yaml"
+variant "$TMP/role-lower.yaml" "TESTER_TOKEN: { source: user }" "ADMIN_TOKEN: { source: role:admin:token }"
+expect_fail "role names are uppercase" 2 "is not in the source vocabulary" "UNKNOWN_SOURCE" \
+  engine --contract-only --descriptor "$TMP/role-lower.yaml"
+python3 - "$SCHEMA" <<'PY'
+import json, re, sys
+pattern = re.compile(json.load(open(sys.argv[1]))["$defs"]["binding"]["properties"]["source"]["pattern"])
+for good in ("role:ADMIN:token", "role:OWNER_USER:id"):
+    assert pattern.search(good), good
+for bad in ("role:admin:token", "role:ADMIN", "role:ADMIN:secret", "role:_ADMIN:id"):
+    assert not pattern.search(bad), bad
+PY
+ok "role sources"
+
 note "infra: wrong facts apiVersion is a typed refusal"
 python3 -c "
 import json

@@ -39,7 +39,7 @@ import re
 import sys
 import urllib.parse
 
-ENGINE_VERSION = "1.5.0"
+ENGINE_VERSION = "1.6.0"
 REPORT_SCHEMA = 1
 
 FACTS_API_VERSION = "spi.osdu.dev/v1"
@@ -54,6 +54,7 @@ PATH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$")
 TEMPLATE_REF_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]{0,127})\}")
 KEYVAULT_SOURCE_RE = re.compile(r"^keyvault:([A-Za-z0-9][A-Za-z0-9-]{0,126})$")
 FORWARD_SOURCE_RE = re.compile(r"^forward:([a-z][a-z0-9-]{0,62}):(host|port)$")
+ROLE_SOURCE_RE = re.compile(r"^role:([A-Z][A-Z0-9_]{0,62}):(token|id)$")
 HOSTNAME_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 # The lane's host network sees a forward on localhost; a VM-backed engine passes its host alias.
 DEFAULT_FORWARD_HOST = "localhost"
@@ -89,12 +90,14 @@ MAX_IGNORE_DIRECTORIES = 32
 VALUE_SOURCES = ("static", "template")
 CALLER_SOURCES = ("user", "token", "memberToken", "noAccessToken")
 SOURCE_VOCABULARY = FACT_SOURCES + VALUE_SOURCES + CALLER_SOURCES + (
-    "keyvault:<name>", "forward:<target>:host", "forward:<target>:port")
+    "keyvault:<name>", "forward:<target>:host", "forward:<target>:port",
+    "role:<ROLE>:token", "role:<ROLE>:id")
 # The bearers the caller minted for this run; the inputs the resolver takes from
 # its own reserved prefix rather than from a binding name.
 TOKEN_ENV = "RESOLVER_TOKEN"
 MEMBER_TOKEN_ENV = "RESOLVER_MEMBER_TOKEN"
 NO_ACCESS_TOKEN_ENV = "RESOLVER_NO_ACCESS_TOKEN"
+ROLE_TOKEN_ENV = "RESOLVER_ROLE_{}_TOKEN"
 TOKEN_SOURCES = {
     "token": (TOKEN_ENV, "the caller's bearer (spi token)"),
     "memberToken": (MEMBER_TOKEN_ENV, "the member identity's bearer (spi token --member)"),
@@ -426,8 +429,9 @@ def _validate_binding(name, binding, where):
 
     keyvault = KEYVAULT_SOURCE_RE.fullmatch(source)
     forward = FORWARD_SOURCE_RE.fullmatch(source)
+    role = ROLE_SOURCE_RE.fullmatch(source)
     if source not in FACT_SOURCES + VALUE_SOURCES + CALLER_SOURCES and not keyvault \
-            and not forward:
+            and not forward and not role:
         raise Halt(
             "UNKNOWN_SOURCE",
             f"{where}.source '{source}' is not in the source vocabulary: "
@@ -458,7 +462,7 @@ def _validate_binding(name, binding, where):
         if forward:
             raise Halt("DESCRIPTOR_INVALID",
                        f"{where}.default is not valid for source {source}")
-        if keyvault or source in TOKEN_SOURCES:
+        if keyvault or role or source in TOKEN_SOURCES:
             # A default for a secret would put a secret value in the repository.
             raise Halt("DESCRIPTOR_INVALID",
                        f"{where}.default is not valid for source {source}")
@@ -517,7 +521,7 @@ def validate_descriptor(data, suite="acceptance"):
             "test_dir": None, "arguments": [], "maven_arguments": [], "requirements": [],
             "bindings": {}, "sources": {},
             "key_vault_bindings": {}, "requires": {"loads": [], "groups": []},
-            "dependencies": [], "forwards": [], "timeout_minutes": None,
+            "dependencies": [], "forwards": [], "timeout_minutes": None, "callers": [],
         }
     if "acceptance" not in tests:
         raise Halt("MISSING_KEY", "descriptor.tests.acceptance is required")
@@ -548,6 +552,11 @@ def validate_descriptor(data, suite="acceptance"):
                "requirements": suites[name]["requirements"]}
         for name in sorted(suites)
     }
+    contract["callers"] = sorted({
+        source for spec in suites.values() for source in spec["sources"].values()
+        if source in TOKEN_SOURCES
+        or (ROLE_SOURCE_RE.fullmatch(source) and source.endswith(":token"))
+    })
     return contract
 
 
@@ -833,7 +842,31 @@ def resolve(contract, facts, secrets, environ, forward_host=DEFAULT_FORWARD_HOST
             continue
         keyvault = KEYVAULT_SOURCE_RE.fullmatch(source)
         forward = FORWARD_SOURCE_RE.fullmatch(source)
-        if forward:
+        role = ROLE_SOURCE_RE.fullmatch(source)
+        if role:
+            role_name, field = role.groups()
+            service = contract["service"]
+            entry = ("test_roles", service, role_name)
+            where = ".".join(entry)
+            caller = _require_printable_fact(source, _fact_at(facts, entry + ("caller",)))
+            client_id = _require_printable_fact(
+                source, _fact_at(facts, entry + ("client_id",))).strip()
+            if caller and caller != "role":
+                miss(name, f"source {source}: {where} is played by the {caller} caller, "
+                           "not a role identity; bind source token for the deploy caller")
+            elif field == "token":
+                env_name = ROLE_TOKEN_ENV.format(role_name)
+                if environ.get(env_name, ""):
+                    resolved[name] = environ[env_name]
+                else:
+                    miss(name, f"source {source}: set {env_name} to the {service} {role_name} "
+                               f"identity's bearer (spi token --role {service}:{role_name})")
+            elif caller and client_id:
+                resolved[name] = client_id
+            else:
+                miss(name, f"source {source}: the environment publishes no {service} "
+                           f"{role_name} role identity ({where})")
+        elif forward:
             target = facts.get("forwards", {}).get(forward.group(1)) \
                 if isinstance(facts.get("forwards"), dict) else None
             port = target.get("port") if isinstance(target, dict) else None
@@ -984,6 +1017,7 @@ def build_report(mode, contract, facts, resolved, missing, agreement, forwards=(
             "requires": contract["requires"],
             "dependencies": contract["dependencies"],
             "forwards": contract["forwards"],
+            "callers": contract["callers"],
         },
         "forwards": list(forwards),
         "key_vault": {
