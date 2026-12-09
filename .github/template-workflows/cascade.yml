@@ -50,7 +50,7 @@ jobs:
           
           # --head matches one branch name exactly and does not expand globs, so match the prefix here.
           RELEASE_PRS=$(gh pr list --base main --state open --limit 100 --json number,headRefName,headRefOid \
-            --jq '[.[] | select(.headRefName | startswith("release/upstream-"))]' 2>/dev/null || echo "[]")
+            --jq '[.[] | select(.headRefName | startswith("release/upstream-"))]')
           RELEASE_PR_COUNT=$(echo "$RELEASE_PRS" | jq length)
           
           CONFLICT_ISSUES=$(gh issue list --label "conflict,cascade-blocked" --json number,title 2>/dev/null || echo "[]")
@@ -128,6 +128,11 @@ jobs:
               echo "::notice::Release PR #$CURRENT_RELEASE_PR already carries fork_integration at ${INTEGRATION_SHA:0:8} - not opening another"
               TRACKING_ISSUE="${{ github.event.inputs.issue_number }}"
               if [ -n "$TRACKING_ISSUE" ] && [ "$(gh issue view "$TRACKING_ISSUE" --json state --jq '.state' 2>/dev/null || true)" = "OPEN" ]; then
+                gh issue edit "$TRACKING_ISSUE" \
+                  --remove-label "cascade-active" \
+                  --remove-label "cascade-blocked" \
+                  --remove-label "cascade-failed" \
+                  --add-label "validated"
                 printf -v EXISTING_BODY "Release PR already open - %s\n\n#%s already carries \`fork_integration\` at %s, so this run opened no new release PR.\n\nRun: %s" \
                   "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$CURRENT_RELEASE_PR" "${INTEGRATION_SHA:0:8}" "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
                 gh issue comment "$TRACKING_ISSUE" --body "$EXISTING_BODY"
