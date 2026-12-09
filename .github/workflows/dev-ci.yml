@@ -172,6 +172,8 @@ jobs:
           CASCADE=".github/template-workflows/cascade.yml"
           assert_contains "$(yq -r '.jobs."cascade-to-main".steps[] | select(.id == "verify_integration") | .run' "$CASCADE")" '.headRefOid == $sha' \
             "cascade-to-main must not open a release PR when one already carries fork_integration's head"
+          assert_yq '.concurrency.group | contains("github.ref") | not' "$CASCADE" \
+            "cascade runs must share one concurrency group across refs"
           SYNC=".github/template-workflows/sync.yml"
           assert_yq '.jobs."build-sync".steps[] | select(.uses != null and (.uses | test("actions/checkout"))) | .with.ref | contains("needs.sync.outputs.sync_tip")' "$SYNC" \
             "Sync Build must build the exact commit the sync job pushed"

@@ -13,8 +13,9 @@ permissions:
   pull-requests: write
   issues: write
 
+# Not keyed on the ref: every run merges and pushes the same fork_integration and main.
 concurrency:
-  group: cascade-${{ github.workflow }}-${{ github.ref }}
+  group: cascade-${{ github.workflow }}
   cancel-in-progress: false
 
 jobs:
