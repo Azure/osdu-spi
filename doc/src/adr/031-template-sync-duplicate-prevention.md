@@ -1,76 +1,39 @@
 # ADR-031: Template Sync Duplicate Prevention Pattern
 
 ## Status
+
 Accepted
 
 ## Context
 
-Following the successful implementation of duplicate prevention for upstream sync workflows (ADR-024), the same problem was identified in the template sync workflow. The daily template sync workflow (`sync-template.yml`) was creating duplicate PRs when humans delayed reviewing PRs, causing:
+The daily template sync workflow (`sync-template.yml`) opened a new PR every day whenever template changes existed and an earlier PR remained unreviewed. In production forks, this produced 6+ open template-sync PRs simultaneously (for example, PRs #12-18 in `danielscholl-osdu/workflow`), causing stale branch buildup, notification fatigue, and ambiguity over which PR carried the latest changes.
 
-1. **Duplicate template-sync PRs** - Multiple open PRs for the same template updates
-2. **Repository clutter** - Accumulation of stale template-sync branches
-3. **Notification fatigue** - Redundant GitHub notifications for template updates
-4. **Confusion** - Unclear which PR contains the latest template changes
-
-**Evidence of the Problem:**
-
-In production fork repositories, template-sync was creating a new PR every day when changes existed, even if a previous PR was still open. This resulted in 6+ open template-sync PRs simultaneously (e.g., PRs #12-18 in danielscholl-osdu/workflow).
-
-**Relationship to ADR-024:**
-
-ADR-024 solved this problem for upstream sync using the `sync-state-manager` action. Template sync needed the same duplicate prevention pattern, but with a simpler inline implementation.
+[ADR-024](024-sync-workflow-duplicate-prevention-architecture.md) solved this problem for upstream sync with the `sync-state-manager` action. Template sync needs the same duplicate prevention pattern, but tracks only open PRs targeting `main`, without upstream SHAs, tracking issues, or cascade coordination.
 
 ## Decision
 
-Implement **Template Sync Duplicate Prevention** following the same architectural pattern as upstream sync (ADR-024), but with inline detection logic instead of using the sync-state-manager action:
+**`sync-template.yml` prevents duplicate template-sync PRs through inline label-based detection (`template-sync`), in-place branch reuse, and split create/update `gh` CLI steps, maintaining at most one active template-sync PR per fork.**
 
-### 1. PR Detection and Label-Based Tracking
+### Label tracking and decision matrix
 
-- **New Label**: `template-sync` added to `.github/labels.json`
-- **Detection Logic**: Query GitHub API for open PRs with `template-sync` label targeting `main` branch
-- **Inline Implementation**: Detection logic embedded directly in workflow (not extracted to action)
+The `template-sync` label is added to `.github/labels.json`:
 
-### 2. Decision Matrix (Identical to Upstream Sync)
-
-```
-| Existing PR | Template Changed | Action                    |
-|-------------|------------------|---------------------------|
-| No          | Yes              | Create new PR             |
-| Yes         | No               | No action needed          |
-| Yes         | Yes              | Update existing branch/PR |
-| No          | No               | No action needed          |
+```json
+{
+  "name": "template-sync",
+  "description": "Template repository synchronization",
+  "color": "0e8a16"
+}
 ```
 
-### 3. Branch Reuse Strategy
+When updates exist, `sync-template.yml` queries GitHub for open PRs carrying the `template-sync` label against `main` and applies the same decision matrix as upstream sync:
 
-- **Existing PR Found**: Reuse existing branch, reset to `main`, force-push updates
-- **No PR Found**: Create new timestamped branch (`template-sync/YYYYMMDD-HHMMSS`)
-- **Single Active PR**: Only one template-sync PR open at any time
-
-### 4. PR Update Behavior
-
-When updating an existing PR:
-- Force-push new commits to existing branch
-- Update the PR title to `chore(template-sync): sync template updates (updated YYYY-MM-DD)`; the conventional prefix stays first because the semantic PR check reads the type from it
-- Regenerate PR description with all current changes
-- Post a comment recording the new template commit and update time
-
-## Rationale
-
-### Why Not Reuse sync-state-manager Action?
-
-**Decision: Inline Implementation**
-
-The sync-state-manager action was designed for upstream sync's more complex state management needs (tracking upstream SHA, issue lifecycle, cascade coordination). Template sync has simpler requirements:
-
-1. **Simpler State**: Only needs to track PR existence, not upstream versions
-2. **No Issue Tracking**: Template sync doesn't create tracking issues like upstream sync
-3. **Different Base Branch**: Targets `main` instead of `fork_upstream`
-4. **Self-Contained**: All logic fits naturally in workflow without external scripts
-
-## Implementation Details
-
-### Detection Step (New)
+| Existing PR | Template Changed | Action |
+|---|---|---|
+| No | Yes | Create new PR |
+| Yes | No | No action needed |
+| Yes | Yes | Update existing branch/PR |
+| No | No | No action needed |
 
 ```yaml
 - name: Detect existing template sync PRs
@@ -100,7 +63,10 @@ The sync-state-manager action was designed for upstream sync's more complex stat
     fi
 ```
 
-### Branch Management (Modified)
+### Branch reuse and PR updates
+
+- **Existing PR found:** fetch `existing_pr_branch`, reset hard to `refs/heads/main`, and force-push the new template changes.
+- **No PR found:** create a timestamped branch `template-sync/YYYYMMDD-HHMMSS` from `refs/heads/main`.
 
 ```yaml
 - name: Create or update template sync branch
@@ -122,9 +88,7 @@ The sync-state-manager action was designed for upstream sync's more complex stat
     echo "SYNC_BRANCH=$SYNC_BRANCH" >> $GITHUB_ENV
 ```
 
-### Split PR Creation (New)
-
-PR creation originally went through a `create-enhanced-pr` action that also produced an AI-written description; #162 removed that action (ADR-014) and both paths now call `gh` directly with a body computed from the diff.
+PR creation originally went through a `create-enhanced-pr` action that also generated an AI-written description; #162 removed that action ([ADR-014](014-ai-enhanced-development-workflow.md)), so both paths call `gh` directly with a body computed from the diff:
 
 ```yaml
 - name: Create new template sync PR
@@ -142,24 +106,17 @@ PR creation originally went through a `create-enhanced-pr` action that also prod
   # gh pr edit --title/--body-file, then gh pr comment; see sync-template.yml
 ```
 
-### Label Definition
+When updating an existing PR, the workflow:
 
-```json
-{
-  "name": "template-sync",
-  "description": "Template repository synchronization",
-  "color": "0e8a16"
-}
-```
+- Force-pushes new commits to the existing branch.
+- Updates the PR title to `chore(template-sync): sync template updates (updated YYYY-MM-DD)`; the conventional prefix stays first because the semantic PR check reads the type from it.
+- Regenerates the PR description with all current changes.
+- Posts a comment recording the new template commit and update time.
 
-## Consequences
-
-Detection logic is a simplified copy of what `sync-state-manager` does for upstream sync, so the two implementations can drift apart and each workflow manages its own state.
-
-## Comparison with ADR-024
+### Comparison with ADR-024
 
 | Aspect | Upstream Sync (ADR-024) | Template Sync (ADR-031) |
-|--------|-------------------------|-------------------------|
+|---|---|---|
 | **Pattern** | Duplicate prevention via state management | Same pattern |
 | **Implementation** | Dedicated action (`sync-state-manager`) | Inline detection logic |
 | **Label** | `upstream-sync` | `template-sync` |
@@ -168,11 +125,28 @@ Detection logic is a simplified copy of what `sync-state-manager` does for upstr
 | **Complexity** | Higher (cascade coordination) | Lower (PR-only) |
 | **Reusability** | Action reusable by other workflows | Workflow-specific logic |
 
+## Consequences
+
+### Positive
+
+- Keeps at most one open `template-sync` PR per fork, preventing stale branch accumulation, duplicate notifications, and reviewer confusion.
+- Stays self-contained inside `sync-template.yml` without external scripts or tracking issues.
+
+### Negative
+
+- Inline detection is a simplified copy of what `sync-state-manager` does for upstream sync, so the two implementations can drift apart and each workflow manages its own state.
+- Resetting the reused branch to `refs/heads/main` and force-pushing overwrites any manual commits pushed directly to an open template-sync branch.
+
+## Alternatives Considered
+
+- **Reuse `sync-state-manager` ([ADR-024](024-sync-workflow-duplicate-prevention-architecture.md)).** Keeps duplicate-prevention logic in one shared action; rejected because `sync-state-manager` carries upstream SHA tracking, tracking issue lifecycle management, and `fork_upstream` cascade coordination that template sync does not use.
+
 ## References
 
-- [ADR-024: Sync Workflow Duplicate Prevention Architecture](024-sync-workflow-duplicate-prevention-architecture.md) - Original pattern
-- [ADR-012: Template Update Propagation Strategy](012-template-update-propagation-strategy.md) - Template sync workflow
-- [ADR-011: Configuration-Driven Template Synchronization](011-configuration-driven-template-sync.md) - Template sync foundation
+- [ADR-024: Sync Workflow Duplicate Prevention Architecture](024-sync-workflow-duplicate-prevention-architecture.md)
+- [ADR-014: AI-Enhanced Development Workflow](014-ai-enhanced-development-workflow.md)
+- [ADR-012: Template Update Propagation Strategy](012-template-update-propagation-strategy.md)
+- [ADR-011: Configuration-Driven Template Synchronization](011-configuration-driven-template-sync.md)
 
 ---
 

@@ -6,74 +6,104 @@ Accepted (2026-11-04)
 
 ## Context
 
-Microsoft's open source compliance review of the service forks (ADO Feature 84645) found that none of them is registered with Component Governance (CG), so nothing tracks what a fork ships or raises its license and security alerts (P1), and that the dependency notices the forks publish are upstream's FOSSA output rather than a list of what our images contain (B2, B3). ADR-043 left `NOTICE` following upstream and reserved the name for a generated dependency notice.
+Microsoft's open source compliance review of the service forks (ADO Feature 84645) identified two gaps:
 
-CG registration needs an Azure DevOps pipeline: the detection task does not run in GitHub Actions. The pipelines run in the OpenEnergyPlatform `OSDU-SPI` project, reach GitHub through the Azure Pipelines GitHub App connection, and extend the 1ES Official pipeline template. Under 1ES the job's own steps run behind network isolation that blocks Maven Central and `ghcr.io`, and the CG step the template injects runs after isolation stops, after every other step of its job, and always registers.
+1. **No Component Governance (CG) registration (P1).** None of the forks is registered with CG, so nothing tracks shipped components or raises license and security alerts.
+2. **Stale dependency notices (B2, B3).** The `NOTICE` files in the forks are upstream's FOSSA output rather than an inventory of what our images contain. ADR-043 left `NOTICE` tracking upstream and reserved the filename for a generated notice.
 
-What a fork ships is also not what a plain scan of its repository finds. The image carries one Spring Boot module built with the `core,azure` profiles, the Application Insights agent added outside Maven, and an Azure Linux base, while the repository also holds other providers' modules, Python test suites and upstream's history. The forks differ in module layout, profiles and test directories, and CG cannot read GitHub repository variables, so the per-fork facts must live in the repository.
+Two platform constraints shape the design:
+
+- **Azure DevOps and 1ES isolation.** CG detection does not run in GitHub Actions. Pipelines run in the OpenEnergyPlatform `OSDU-SPI` project via the Azure Pipelines GitHub App and extend the 1ES Official pipeline template. Under 1ES, a job's own steps run behind network isolation that blocks Maven Central and `ghcr.io`; the CG step injected by the template runs after isolation stops, after every other step in the job, and always registers a snapshot.
+- **Repository contents differ from shipped images.** Each image ships one Spring Boot module (`core,azure` profiles), the Application Insights agent (added outside Maven), and an Azure Linux base. Meanwhile, the repository also contains other providers' modules, Python test suites, and upstream history. Module layouts, profiles, and test directories vary by fork, and CG cannot read GitHub repository variables, so per-fork inputs must live inside each repository.
 
 ## Decision
 
-**Every service fork runs one template-owned Azure DevOps pipeline that registers what its image ships with Component Governance and generates its `NOTICE` from that registration. Its per-fork inputs are a `componentGovernance` section of the fork-owned `.spi/service.yaml`, and the generated `NOTICE` becomes fork-owned.**
+**Every service fork runs one template-owned Azure DevOps pipeline that registers what its image ships with Component Governance and generates `NOTICE` from that registration. Per-fork inputs live in a `componentGovernance` section of the fork-owned `.spi/service.yaml`, and the generated `NOTICE` becomes fork-owned.**
 
 ### One synced pipeline, per-fork inputs in the descriptor
 
-`.azuredevops/component-governance.yml` is a `sync-config.json` file entry, identical in every fork. Its steps are scripts in `.github/actions/component-governance/`, synced with the other actions. Each fork gets its own pipeline definition in `OSDU-SPI` pointing at that path, with the ADME Service Tree ID, so its alerts reach the service's owners.
+- **Synced pipeline and scripts.** `.azuredevops/component-governance.yml` is synced to every fork through `sync-config.json` (identical across forks), backed by scripts in `.github/actions/component-governance/`. Each fork has its own pipeline definition in `OSDU-SPI` pointing at that file and linked to the ADME Service Tree ID so alerts route to the service's owners.
+- **Descriptor schema (ADR-040).** Each fork configures registration in `.spi/service.yaml` under `componentGovernance`:
 
-The descriptor section (ADR-040) carries `upstream`, the OSDU community project URL and the only required key, and optionally `image`, `module`, `profiles` and `ignoreDirectories`. The defaults cover most forks: the repository name as the published image (Validation's name when the fork's `SERVICE_NAME` variable is unset, which Azure DevOps cannot read), the Spring Boot module under `provider/*-azure` and the `core,azure` profiles (ADR-035). The acceptance resolver validates the section with the rest of the closed contract, so an unknown key, a URL outside `community.opengroup.org/osdu`, a path that is not repository-relative, or an ignored directory containing the shipped module fails the run before anything is registered.
+| Key | Required | Default / behavior |
+|---|---|---|
+| `upstream` | Yes | OSDU community project URL under `community.opengroup.org/osdu`. |
+| `image` | No | Repository name (matching `Validation` when `SERVICE_NAME` is unset, since Azure DevOps cannot read GitHub variables). |
+| `module` | No | Spring Boot module under `provider/*-azure`. |
+| `profiles` | No | `core,azure` (ADR-035). |
+| `ignoreDirectories` | No | Additional paths excluded from scanning. |
 
-### What is registered
+The acceptance resolver validates this section with the rest of the closed contract. Unknown keys, URLs outside `community.opengroup.org/osdu`, non-repository-relative paths, or an ignored directory containing the shipped module fail the run before registration.
 
-Steps prepare inputs only; nothing is built under isolation. `MAVEN_ARGS` (`-P <profiles> -pl <module> -am` with the fork's Maven settings) limits the CG Maven detector to the shipped module and its parents. `dockerImagesToScan` names the images Validation published for the commit, the service image and, for a fork with shared schemas, the loader image (ADR-042). `cgmanifest.json` registers what no detector sees: the upstream commit of the newest generated upstream tree (ADR-038, its `Upstream-Sha` equal to its last parent), every `Seeded-From` commit, and the Application Insights agent. Acceptance images are test tooling and are not scanned.
+### What is registered and when
 
-The pipeline runs on `v*` release tags and weekly on `main`; there is no CI or pull request trigger. Compliance is read from `main`. The weekly run also opens or updates the NOTICE pull request, so the NOTICE follows what `main` ships without anyone queuing a run.
+The pipeline's steps only prepare inputs; nothing is built under 1ES network isolation.
+
+- **Maven dependencies:** `MAVEN_ARGS` (`-P <profiles> -pl <module> -am` with the fork's Maven settings) scopes the CG Maven detector to the shipped module and its parents.
+- **Container images:** `dockerImagesToScan` lists the images `Validation` published for the commit: the service image and, for forks with shared schemas, the loader image (ADR-042). Acceptance images are test tooling and are excluded.
+- **Manually declared components (`cgmanifest.json`):** Registers everything no automated detector sees: the upstream commit of the newest generated upstream tree (ADR-038, where `Upstream-Sha` equals its last parent), every `Seeded-From` commit, and the Application Insights agent.
+- **Triggers:** Runs on `v*` release tags and weekly on `main` (no CI or PR trigger; compliance is evaluated on `main`). Weekly runs also open or update the `NOTICE` refresh PR automatically.
 
 ### Nothing is registered without the published image
 
-CG only warns when it cannot pull an image and registers the snapshot without it, which reports the image's alerts as fixed. A gate step therefore waits for a successful `Docker Push` of a push-triggered Validation run of the commit and fails the job otherwise. Pull request runs do not count: they publish the merge commit. The Azure Pipelines App cannot read the Actions API, so the gate counts check suites of `main` and refuses when the repository has a pull request from `main`. A commit that changes only files Validation's push filter ignores, such as a template sync, publishes no image and cannot change one, so once its push has settled the gate scans its first parent's images. A push has settled when it is older than a grace period and no workflow it started is still running. It is dated by the commit's first check suite on `main`, not by the commit time, and the running check matters because Validation's `Docker Push` job often starts more than 10 minutes after the push: one push can carry code below a documentation-only tip, and Validation then publishes the tip. The gate reads the persisted App token, which is removed before the scan step. Explicit images skip the gate with a warning.
+If Component Governance cannot pull an image, it only emits a warning and registers the snapshot without it, which falsely marks that image's alerts as fixed. To prevent this, a gate step verifies image publication before scanning and fails the job otherwise:
 
-### NOTICE from the same registration
+- **What counts as published:** A successful `Docker Push` from a push-triggered `Validation` run for that commit. Pull request runs do not count because they publish the merge commit.
+- **How the gate checks GitHub:** Because the Azure Pipelines App cannot read the GitHub Actions API, the gate inspects check suites on `main` and refuses to run if there is an open PR whose source branch is `main`.
+- **Commits that publish no image (e.g., template syncs):** A commit touching only files in `Validation`'s `paths-ignore` publishes no image and cannot change one. Once that push has settled, the gate scans its first parent's images instead.
+- **When a push is settled:** It is older than a grace period (measured from the commit's first check suite on `main`, not the commit timestamp) and has no workflows still running. Checking active workflows matters because `Docker Push` often starts more than 10 minutes after a push, and one push can carry code commits beneath a documentation-only tip (causing `Validation` to publish the tip).
+- **Token hygiene and escape hatch:** The gate uses the persisted App token and removes it before the scan step. Explicitly supplied images bypass the gate with a warning.
 
-A second job downloads the NOTICE CG generates for the snapshot the scan job registered, reports every registered component that has no entry, and fails when the scan could not process an image. It must be a second job because the injected CG step runs after all steps of a job. CG is disabled for this job through the 1ES per-job justification, because its own scan would register an empty snapshot that CG then keeps as the branch's production snapshot.
+### Generating NOTICE from the same registration
 
-Weekly runs of `main`, and manual runs with `openNoticePr`, commit the NOTICE to `chore/notice-refresh/<branch>` and open or update a draft pull request. A run only replaces its own earlier refresh from an older commit or build, recorded in `Source-Commit` and `Build-Id` trailers, and pushes with a lease; when the refresh already holds the same NOTICE for the same commit it pushes nothing, so an unchanged `main` does not rerun the pull request's checks every week. The commit skips no checks, and `NOTICE` is no longer in Validation's push `paths-ignore`, so a merged refresh publishes the image that ships it.
+A second job downloads the `NOTICE` generated by CG for the scan job's snapshot, lists every registered component lacking a notice entry, and fails if the scan could not process an image.
+
+- **Why a second job is required:** The 1ES-injected CG step runs after all user steps in the scan job finish, so only a downstream job can read the new snapshot. CG is disabled on this second job through a 1ES per-job justification; otherwise its own scan would register an empty snapshot as the branch's production snapshot.
+- **Automated refresh PRs:** Weekly runs on `main` (and manual runs with `openNoticePr`) commit the generated `NOTICE` to `chore/notice-refresh/<branch>` and open or update a draft pull request.
+- **Safe, idempotent updates:** The job replaces only its own earlier refresh from an older commit or build (tracked via `Source-Commit` and `Build-Id` trailers) and pushes with a lease. If the branch already holds the identical `NOTICE` for the same commit, it pushes nothing so an unchanged `main` does not retrigger PR checks every week.
+- **Full validation on merge:** The refresh commit skips no checks, and `NOTICE` is no longer in `Validation`'s push `paths-ignore`, so merging a refresh publishes a new image containing the updated file.
 
 ### NOTICE becomes fork-owned
 
-The filter keeps upstream's `NOTICE` (ADR-038), so a sync would overwrite the generated file. The first refresh in each fork also changes `NOTICE: keep` to `strip` in `.github/upstream-filter.yml`. That pull request touches an upstream-owned file and needs the `port` label. The next generation drops `NOTICE` from `fork_upstream`, and the cascade raises one modify/delete conflict on it, resolved by keeping the fork's file. From then on the merge base lacks `NOTICE` and syncs never touch it, the same arrangement as the fork-owned Azure trees. A silent deletion is not possible: the images copy `NOTICE` by name (ADR-043), so a fork without it fails its build.
+Because the upstream filter preserves upstream's `NOTICE` (ADR-038), a future sync would overwrite the generated file. The first refresh PR in each fork therefore changes `NOTICE: keep` to `strip` in `.github/upstream-filter.yml`.
+
+- That first PR touches an upstream-owned file and requires the `port` label.
+- The next upstream sync drops `NOTICE` from `fork_upstream`, raising one modify/delete conflict during cascade, resolved by keeping the fork's file.
+- From then on, the merge base lacks `NOTICE` and syncs never touch it (matching the fork-owned Azure trees).
+- Silent deletion is impossible because service images copy `NOTICE` by name (ADR-043), so a missing file fails the image build.
 
 ## Consequences
 
 ### Positive
 
-- Every fork is registered from the same code with its own inputs, reviewed in the fork beside the code they describe.
-- Registration matches the shipped image: the module's Maven graph, the image's operating system packages, the agent and the upstream source.
-- A missing image fails the run instead of erasing alerts.
-- `NOTICE` is generated from the registration the compliance review reads, and every gap is visible in the pull request.
+- Every fork registers using shared template code with fork-local inputs reviewed beside the code they describe.
+- Registration reflects what actually ships: the module's Maven graph, container OS packages, the Application Insights agent, and upstream source commits.
+- A missing image fails the pipeline instead of silently clearing alerts.
+- `NOTICE` is generated directly from the compliance registration, and every missing entry is surfaced in the refresh PR.
 
 ### Negative
 
-- The first NOTICE is incomplete. For partition, 46 of 231 shipped jars have no entry (38 without a ClearlyDefined definition, 6 CG treats as not public, including the OSDU libraries), nor do the agent and the 117 image packages, and 15 entries are test-only components. A fork-owned supplement and a completeness check against the built jar are follow-up work.
-- The NOTICE job runs under a 1ES policy exception.
-- The forks are classified Non-Production in the 1ES Product Catalog, so their alerts do not reach S360 and CG documents NOTICE generation for such repositories as unsupported, although it works.
-- The gate infers publication from check suites. Explicit images, or a pull that fails after the gate, still register without verification; the NOTICE job reports the latter.
-- Each fork needs a pipeline definition, a queue authorization and a one-time NOTICE cutover outside the template.
+- The initial `NOTICE` is incomplete. On `osdu-spi-partition`, 46 of 231 shipped JARs have no entry (38 lack a ClearlyDefined definition; 6 are treated by CG as non-public, including OSDU libraries), the agent and 117 OS packages have no entries, and 15 entries are test-only components. A fork-owned supplement and completeness check against the built JAR remain follow-up work.
+- Disabling CG on the `NOTICE` download job requires a 1ES policy exception.
+- Forks are classified Non-Production in the 1ES Product Catalog, so alerts do not route to S360, and CG documents `NOTICE` generation for Non-Production repositories as unsupported (though it functions).
+- Because the gate infers image publication from check suites, explicit image overrides or a registry pull failure after the gate can still register without verified image coverage (the `NOTICE` job reports the latter).
+- Each fork requires a one-time setup outside the template: an Azure DevOps pipeline definition, queue authorization, and the initial `NOTICE` cutover PR.
 
 ### Neutral
 
-- `NOTICE-OSDU-SPI` (ADR-043) is unchanged and still names the upstream project and holders.
-- `osdu-spi-core-lib-azure` ships no image and is out of scope.
+- `NOTICE-OSDU-SPI` (ADR-043) is unchanged and continues to list the upstream project and copyright holders.
+- `osdu-spi-core-lib-azure` ships no container image and is out of scope.
 
 ## Alternatives Considered
 
-- **GitHub Actions only.** The CG detection task and the NOTICE API need Azure DevOps.
-- **A pipeline outside 1ES.** The team chose 1ES Official, the organization's standard for production pipelines, which also supplies network isolation and SDL scanning; the injected CG step running after isolation makes it workable without a feed.
-- **A CFS or Azure Artifacts feed for Maven under isolation.** Custom upstreams are npm-only, so the OSDU GitLab registry cannot be proxied, and nothing needs resolving under isolation.
-- **NOTICE in the scan job.** The injected CG step runs after all of a job's steps, so that job would read the previous snapshot.
-- **Extend a template from the osdu-spi repository instead of syncing a file.** A second repository resource adds a cross-repository authorization in every pipeline and a pin to manage; a synced file follows the existing template model (ADR-011).
-- **Scan without the gate.** Proven to register snapshots without the image, 277 registrations and no operating system packages.
-- **The `notice@0` task.** It calls the same API and is not installed in the organization.
-- **Strip `NOTICE` when the template syncs.** It would delete the dependency notice from every fork before a generated one exists.
+- **GitHub Actions only.** Rejected: the CG detection task and `NOTICE` API require Azure DevOps.
+- **A pipeline outside 1ES.** Rejected: 1ES Official is the organization standard for production pipelines and supplies network isolation and SDL scanning; the post-isolation CG injection makes it workable without a proxy feed.
+- **A CFS or Azure Artifacts feed for Maven under isolation.** Rejected: custom upstreams are npm-only, so the OSDU GitLab Maven registry cannot be proxied, and nothing needs Maven resolution under isolation.
+- **Download `NOTICE` inside the scan job.** Rejected: the injected CG step runs after all user steps, so that job would read the previous snapshot.
+- **Extend a pipeline template directly from `osdu-spi` instead of syncing a file.** Rejected: adds cross-repository pipeline authorization and version pinning to every fork; a synced file fits the existing template model (ADR-011).
+- **Scan without the image-publication gate.** Rejected: proven to register snapshots without the container image (277 registrations and zero OS packages).
+- **Use the `notice@0` Azure DevOps task.** Rejected: calls the same API and is not installed in the organization.
+- **Strip `NOTICE` during template sync.** Rejected: would delete the dependency notice from every fork before a generated replacement exists.
 
 ---
 

@@ -1,15 +1,14 @@
 # ADR-030: CodeQL Summary Job Pattern for Required Status Checks
 
 ## Status
+
 **Accepted** - 2025-10-29
 
 ## Context
 
-Fork repositories experienced PR blocking issues when using the CodeQL workflow with GitHub repository rulesets. Two related problems emerged:
+Fork repositories hit permanent PR blocks when combining the CodeQL workflow with GitHub repository rulesets due to two mismatches:
 
-### Problem 1: Required Status Check Mismatch
-
-Repository rulesets configured during initialization require a status check named `"CodeQL"`:
+- **Required status check name mismatch.** Initialization rulesets require a status check named `"CodeQL"`:
 
 ```json
 {
@@ -22,16 +21,9 @@ Repository rulesets configured during initialization require a status check name
 }
 ```
 
-However, the CodeQL workflow provided different job names:
-- `"Check if Code Changes Present"` (always runs)
-- `"Detect Project Languages"` (conditional)
-- `"Analyze Code"` (conditional)
+  The CodeQL workflow exposed different job names: `"Check if Code Changes Present"` (always runs), `"Detect Project Languages"` (conditional), and `"Analyze Code"` (conditional). When PRs modified only configuration files (such as `dependabot.yml` or workflows), CodeQL skipped analysis, no `"CodeQL"` check reported, and the PR stayed `BLOCKED` indefinitely.
 
-When PRs contained only configuration changes (e.g., dependabot.yml, workflows), the CodeQL workflow correctly skipped analysis to save resources. However, no check named `"CodeQL"` ever reported, leaving PRs in a **BLOCKED** state indefinitely.
-
-### Problem 2: Code Scanning Rule Blocking Config-Only PRs
-
-The default branch protection ruleset included a `code_scanning` rule:
+- **`code_scanning` ruleset rule blocking config-only PRs.** The default branch protection ruleset included a `code_scanning` rule:
 
 ```json
 {
@@ -46,30 +38,25 @@ The default branch protection ruleset included a `code_scanning` rule:
 }
 ```
 
-This rule **requires** CodeQL to upload SARIF results (security scan analysis). For config-only PRs where analysis is appropriately skipped, no SARIF is uploaded, permanently blocking the PR. Even admin override (`gh pr merge --admin`) failed with:
+  This rule requires a SARIF upload on every PR. When analysis skipped config-only or Markdown-only PRs, no SARIF uploaded and even admin override (`gh pr merge --admin`) failed:
 
 ```
 Code scanning is waiting for results from CodeQL for the commits...
 ```
 
-### Impact
-
-- **Template sync PRs blocked**: Config-only changes (dependabot, workflow updates) couldn't merge
-- **Dependabot PRs blocked**: Dependency updates for `.github/` files couldn't merge
-- **Manual intervention required**: Every config-only PR needed manual ruleset modification
-- **Inconsistent security posture**: Some forks removed the rule manually, creating inconsistency
+Template sync PRs (Dependabot and workflow updates) and `.github/` Dependabot PRs could not merge without manual ruleset edits, leaving forks with inconsistent branch protection.
 
 ## Decision
 
-Implement a two-part solution:
+**`.github/template-workflows/codeql.yml` reports through an always-running `CodeQL` summary job, `.github/rulesets/default-branch.json` removes the `code_scanning` rule while retaining the `"CodeQL"` required status check, and both language detection and analysis exclude generated build directories.**
 
-### 1. Add CodeQL Summary Job
+### CodeQL summary job
 
-Add a summary job to the CodeQL workflow that:
-- **Named `"CodeQL"`**: Matches the required status check context exactly
-- **Always executes**: Uses `if: always()` to run regardless of previous job outcomes
-- **Smart validation**: Reports success for Markdown-only changes, validates analysis results for everything else
-- **Proper failure handling**: Fails if analysis fails, is cancelled, or did not run despite non-Markdown changes
+GitHub Actions cannot rename jobs dynamically, and rulesets match job check contexts rather than whole workflows. Adding a summary job named `CodeQL` consolidates the conditional jobs (`needs: [check-paths, detect-languages, analyze]`) with `if: always()` so it runs even when analysis is skipped. Future checks can be folded into this summary without changing fork rulesets.
+
+- Fails if `check-paths` did not succeed.
+- Reports success when `needs.check-paths.outputs.should-run` is `"false"` (Markdown-only changes).
+- Fails if `analyze` fails, is cancelled, or did not run despite non-Markdown changes.
 
 ```yaml
 CodeQL:
@@ -100,136 +87,28 @@ CodeQL:
         echo "✅ CodeQL checks completed successfully"
 ```
 
-### 2. Remove Code Scanning Rule from Template
+### Removal of the `code_scanning` ruleset rule
 
-Remove the `code_scanning` rule from `.github/rulesets/default-branch.json`:
+`.github/rulesets/default-branch.json` removes `code_scanning` and keeps `required_status_checks` with context `"CodeQL"`. Markdown is not an analyzed language, so `code_scanning` cannot be satisfied conditionally on Markdown-only PRs. The required status check verifies analysis ran on every non-Markdown change, while findings still appear in the Security tab for triage.
 
-**Rationale**:
-- The rule requires SARIF upload for every PR
-- Markdown-only PRs appropriately skip analysis (Markdown is not an analyzed language)
-- No SARIF uploaded → PR permanently blocked
-- Status checks provide sufficient validation
-- CodeQL still runs on every non-Markdown change and reports findings
+### Reuse across conditional workflows and template self-analysis
 
-## Rationale
+- **General required-check pattern.** The engineering system reuses the summary-job pattern for any required status check whose workflow is path-filtered or has conditional jobs. In `validate.yml`, the `Validation Summary` required check (`validation-summary` job) follows this design: `check-initialization` routes each PR to one of two PR triggers while the other stands down. The summary job repeats that routing because `always()` would otherwise let the standing-down lane report green for no build. Neither trigger carries `paths-ignore`, so the owning lane always starts and reports.
+- **Template workflow scanning (#164).** Because the CodeQL actions extractor reads only `.github/workflows/`, the template previously missed analyzing `.github/template-workflows/*.yml` until a fork ran them. The template's own CodeQL workflow feeds a second job (`template-workflows`) into the same `CodeQL` summary. That job stages `.github/template-workflows/*.yml` where forks keep them, runs the forks' `security-extended` suite without uploading SARIF, and fails on any finding so template regressions fail before reaching a fork's required `CodeQL` check. Diff-informed analysis is disabled for `template-workflows` because staged paths never appear in a PR diff, which would otherwise restrict PR runs to non-dataflow findings.
 
-### Why Summary Job Pattern
+### Build artifact exclusion
 
-1. **Workflow Composability**: GitHub Actions doesn't support renaming jobs dynamically
-2. **Single Source of Truth**: One job consolidates the status of multiple conditional jobs
-3. **Standard Pattern**: Widely used in GitHub Actions for exactly this use case
-4. **Flexibility**: Can add more checks in the future without changing ruleset
+CodeQL language detection discovered generated Python files inside build directories (such as `build-aws/build-info.py`), tried to analyze them, and failed on malformed auto-generated code:
 
-This summary-job pattern is the engineering system's general mechanism for any required status check whose workflow is path-filtered or has conditional jobs. It is reused by the `Validation Summary` required check in `validate.yml` (the `validation-summary` job), where `check-initialization` routes each PR to one of the two PR triggers and the other stands down. The summary job repeats that routing because `always()` would otherwise let the standing-down lane report a green that stands for no build. Neither trigger carries `paths-ignore`, so the owning lane always starts and always reports.
-
-The template's own CodeQL workflow feeds a second job into the same summary. The actions extractor only reads `.github/workflows/`, so the template never analyzed what it ships until a fork did (#164). The `template-workflows` job stages `.github/template-workflows/*.yml` where a fork keeps them, runs the forks' `security-extended` suite without uploading, and fails on any finding, so a template regression fails here before it reaches a fork's required `CodeQL` check. Diff-informed analysis is off for that job: the staged paths never appear in a PR diff, and PR runs would otherwise keep only the non-dataflow findings.
-
-### Why Remove Code Scanning Rule
-
-1. **SARIF Upload Requirement**: The rule fundamentally requires results upload
-2. **No Conditional SARIF**: Can't conditionally satisfy the rule (it either has results or doesn't)
-3. **Analysis Already Validated**: The status check validates that analysis ran when needed
-4. **Security Findings Still Visible**: Results still appear in Security tab when analysis runs
-5. **Most Teams Prefer Triage**: Blocking on alert thresholds is often too strict; teams prefer to triage findings
-
-## Alternatives Considered
-
-### 1. Always Upload Empty SARIF for Skipped Analysis
-
-**Approach**: Generate and upload a minimal valid SARIF file when analysis is skipped
-
-```yaml
-- name: Upload empty SARIF for skipped analysis
-  if: needs.check-paths.outputs.should-run == 'false'
-  uses: github/codeql-action/upload-sarif@v4
-  with:
-    sarif_file: empty.sarif
-```
-
-**Pros**:
-- Satisfies the `code_scanning` rule
-- Maintains alert threshold blocking capability
-
-**Cons**:
-- Adds complexity and maintenance burden
-- Generates misleading data (empty scan results)
-- Violates principle of least surprise
-- No real security benefit over status checks
-
-**Decision**: Rejected due to complexity without meaningful security benefit
-
-### 2. Rename Existing Jobs to "CodeQL"
-
-**Approach**: Change `check-paths` job name to "CodeQL"
-
-**Pros**:
-- Simple, no new jobs
-
-**Cons**:
-- Loses semantic meaning ("CodeQL" doesn't describe what check-paths does)
-- Doesn't solve code_scanning rule problem
-- Confusing when check-paths succeeds but analysis never ran
-
-**Decision**: Rejected due to loss of clarity
-
-### 3. Use Workflow-Level Required Checks Only
-
-**Approach**: Remove job-level requirements, require entire workflow success
-
-**Pros**:
-- Simpler configuration
-
-**Cons**:
-- GitHub rulesets don't support workflow-level checks (only job names)
-- Not technically feasible with current GitHub features
-
-**Decision**: Rejected as not possible
-
-### 4. Keep Code Scanning Rule, Block Config PRs
-
-**Approach**: Accept that config-only PRs will block and require manual override
-
-**Pros**:
-- Maintains strict security enforcement
-
-**Cons**:
-- Blocks legitimate PRs
-- Breaks automation (Dependabot, template sync)
-- Manual intervention doesn't scale
-- Config files are not analyzed languages, so nothing is gained
-
-**Decision**: Rejected due to operational impact
-
-## Consequences
-
-Config-only and Markdown-only PRs merge without manual intervention while CodeQL still runs on code changes and reports to the Security tab. What is lost is threshold blocking: a fork cannot require zero high-severity alerts before merge, so findings are triaged by review rather than enforced by the ruleset. The summary job could check alert severity later if that becomes necessary.
-
-## Implementation
-
-### Files Changed
-
-1. **`.github/template-workflows/codeql.yml`**
-   - Added `CodeQL` summary job
-   - Validates previous jobs and reports consolidated status
-   - Added build artifact exclusion patterns
-
-2. **`.github/rulesets/default-branch.json`**
-   - Removed `code_scanning` rule
-   - Kept `required_status_checks` with "CodeQL" context
-
-### Build Artifact Exclusion Pattern
-
-**Problem**: CodeQL language detection was finding generated Python files in build directories (e.g., `build-aws/build-info.py`), attempting to analyze them, and failing because they're malformed or auto-generated code.
-
-**Error Example**:
 ```
 [ERROR] Failed to extract file /home/runner/work/partition/partition/provider/partition-aws/build-aws/build-info.py: 'name'
 CodeQL detected code written in Python but could not process any of it.
 ```
 
-**Solution**: Exclude build and generated code directories from both language detection and CodeQL analysis:
+Both `detect-languages` and `analyze` exclude build and generated directories.
 
-**Language detection** (the `detect-languages` job):
+**Language detection (`detect-languages` job):**
+
 ```yaml
 # Check for Python (exclude build directories and common generated code paths)
 if [ -f "setup.py" ] || [ -f "pyproject.toml" ] || [ -f "requirements.txt" ] || \
@@ -247,7 +126,8 @@ if [ -f "setup.py" ] || [ -f "pyproject.toml" ] || [ -f "requirements.txt" ] || 
 fi
 ```
 
-**CodeQL configuration** (the `analyze` job):
+**CodeQL configuration (`analyze` job):**
+
 ```yaml
 - name: Initialize CodeQL
   uses: github/codeql-action/init@v4
@@ -269,21 +149,38 @@ fi
         - '**/.mypy_cache/**'
 ```
 
-### Migration Path for Existing Forks
+### Rollout to existing forks
 
-Rulesets are no longer edited by hand. `.github/rulesets/default-branch.json`, `integration-branch.json`, and `copilot-code-review.json` are synced to every fork, and `settings-apply.yml` reconciles the live rulesets against them on a schedule and on dispatch, so a fork created with the `code_scanning` rule loses it on the next reconciliation. Template sync delivers the updated CodeQL workflow at the same time.
+Rulesets are synced rather than edited by hand. `.github/rulesets/default-branch.json`, `integration-branch.json`, and `copilot-code-review.json` sync to every fork, and `settings-apply.yml` reconciles live rulesets on schedule and dispatch. Forks created with `code_scanning` lose that rule on the next reconciliation while template sync delivers the updated `.github/template-workflows/codeql.yml`.
 
-## Related Decisions
+## Consequences
 
-- **ADR-010**: YAML-safe shell scripting pattern (used in summary job)
-- **ADR-028**: Workflow script extraction pattern (influenced job structure)
+### Positive
+
+- Config-only and Markdown-only PRs merge without manual intervention while CodeQL analyzes code changes and reports findings to the Security tab.
+- Template workflow changes are scanned with `security-extended` before reaching forks.
+- Build and cache directories no longer trigger false Python extraction failures.
+
+### Negative
+
+- Threshold blocking is lost: a fork cannot block merge on high-severity alerts through the ruleset, so teams triage findings during review. The summary job can check alert severity later if needed.
+- Any real Python code stored under excluded directory names (`build`, `build-*`, `target`, `dist`, `__pycache__`, `.venv`, `venv`, `node_modules`, `.pytest_cache`, `.mypy_cache`) is skipped by detection and analysis.
+
+## Alternatives Considered
+
+- **Upload an empty SARIF file when analysis skips.** Running `github/codeql-action/upload-sarif@v4` with `sarif_file: empty.sarif` when `needs.check-paths.outputs.should-run == 'false'` satisfies `code_scanning` and keeps alert-threshold blocking. Rejected for adding maintenance overhead and uploading misleading empty scan data without real security gain over status checks.
+- **Rename `check-paths` to `CodeQL`.** Avoids adding a new job; rejected because it hides what `check-paths` does, reports green even when analysis never ran, and leaves the `code_scanning` block unresolved.
+- **Workflow-level required checks.** Would avoid job-level check wiring; rejected because GitHub rulesets support only job check contexts, not whole workflows.
+- **Keep `code_scanning` and override config-only PRs manually.** Preserves strict alert-threshold enforcement; rejected because it breaks Dependabot and template sync automation, fails even under `gh pr merge --admin`, and adds no coverage for non-code config files.
 
 ## References
 
-- GitHub Issue: PR blocking on template sync (2025-10-29)
-- Production Testing: danielscholl-osdu/partition, danielscholl-osdu/entitlements
-- GitHub Docs: [Repository rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)
-- GitHub Docs: [CodeQL code scanning](https://docs.github.com/en/code-security/code-scanning/introduction-to-code-scanning/about-code-scanning-with-codeql)
+- [ADR-010: YAML-Safe Shell Scripting Pattern](010-yaml-safe-shell-scripting.md) (used in summary job)
+- [ADR-028: Workflow Script Extraction Pattern](028-workflow-script-extraction-pattern.md) (influenced job structure)
+- GitHub Issue: PR blocking on template sync (2025-10-29); template workflow scanning (#164)
+- Production testing: `danielscholl-osdu/partition`, `danielscholl-osdu/entitlements`
+- [GitHub Docs: Repository rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)
+- [GitHub Docs: CodeQL code scanning](https://docs.github.com/en/code-security/code-scanning/introduction-to-code-scanning/about-code-scanning-with-codeql)
 
 ---
 

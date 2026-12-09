@@ -1,156 +1,97 @@
 # ADR-029: GitHub App Authentication Strategy for Workflow Automation
 
 ## Status
+
 **Accepted** - 2025-10-06
 
 ## Context
 
-Microsoft's enterprise GitHub environment enforces strict security controls that fundamentally impact workflow automation capabilities. Three key constraints create the need for an alternative authentication approach:
+Three controls in Microsoft's enterprise GitHub environment block standard workflow authentication with `GITHUB_TOKEN` or Personal Access Tokens (PATs):
 
-### 1. Organization-Wide GITHUB_TOKEN Restrictions
-
-Microsoft DSR (Digital Security & Resilience) has configured organization-level settings that override repository-level permissions:
-
-- Default `GITHUB_TOKEN` permission is **read-only** for all scopes
-- "Allow GitHub Actions to create and approve pull requests" is **disabled**
-- These settings cannot be changed at the repository level
-- Explicit `permissions` blocks in workflows are overridden by org policy
-
-### 2. Personal Access Token (PAT) Deprecation Policy
-
-Microsoft is phasing out PAT usage following the Secure Future Initiative:
-
-- January 2025: 365-day maximum PAT lifetime
-- March 2025: 180-day maximum PAT lifetime
-- May 2025: 90-day maximum PAT lifetime
-- July 2025: Classic PATs restricted to 30 days
-- No automated renewal API available
-- Security incidents involving compromised PATs drive policy
-
-### 3. Required Elevated Permissions
-
-Workflows in the fork management system need permissions that `GITHUB_TOKEN` cannot provide: creating release PRs and releases (`contents: write`, `pull-requests: write`), and setting repository variables, deploying workflow files, configuring security settings, and creating rulesets during initialization and settings reconciliation (`administration: write`, `workflows: write`, `variables: write`).
-
-Traditional approaches (PATs, service accounts) are either blocked by policy or create operational/security burdens incompatible with enterprise requirements.
+- **Organization-wide `GITHUB_TOKEN` restrictions.** Microsoft DSR (Digital Security & Resilience) sets organization policies that override repository settings and workflow `permissions` blocks. Default `GITHUB_TOKEN` access is read-only for all scopes, and "Allow GitHub Actions to create and approve pull requests" is disabled.
+- **PAT deprecation under the Secure Future Initiative.** Security incidents involving compromised PATs drive declining maximum lifetimes with no automated renewal API. Maximum lifetimes dropped to 365 days (January 2025), 180 days (March 2025), 90 days (May 2025), and 30 days for classic PATs (July 2025).
+- **Elevated workflow permissions.** Release automation needs `contents: write` and `pull-requests: write` for release PRs and releases. Initialization and settings reconciliation also require `administration: write`, `workflows: write`, and `variables: write` to manage variables, workflow files, security settings, and rulesets.
 
 ## Decision
 
-Adopt **GitHub Apps with installation tokens** as the standard authentication mechanism for all workflow automation requiring elevated permissions.
+**All workflow automation requiring elevated permissions authenticates with on-demand installation tokens minted from a single organization-owned GitHub App via `actions/create-github-app-token`.**
 
-### Core Implementation
+### App ownership and permissions
 
-1. **Create Organization-Level GitHub App**
+One GitHub App owned by the Azure/Microsoft organization (never an individual) is installed only on the OSDU fork repositories requiring automation. It holds no organization or account permissions and follows least privilege:
 
-   - Owned by the Azure/Microsoft organization (not individuals)
-   - Configured with minimal required permissions
-   - Installed on specific repositories requiring automation
+| Repository Permission | Access | Purpose |
+|---|---|---|
+| `contents` | Read and write | Releases and git operations |
+| `pull-requests` | Read and write | Release and sync PRs |
+| `administration` | Read and write | Variables, security settings, rulesets |
+| `workflows` | Read and write | Deploying workflow files |
+| `variables` | Read and write | Repository configuration |
+| `metadata` | Read-only | Baseline App access |
 
-2. **Required Permissions**
+### Workflow token generation and usage
 
-   - **Contents**: Read and write (for releases, git operations)
-   - **Pull requests**: Read and write (for release PRs)
-   - **Administration**: Read and write (for variables, security settings, rulesets)
-   - **Workflows**: Read and write (for deploying workflow files)
-   - **Variables**: Read and write (for repository configuration)
+Workflows mint an installation token per run using `actions/create-github-app-token`, pinned by commit SHA:
 
-3. **Token Generation in Workflows**
+```yaml
+- name: Generate GitHub App Token
+  id: app-token
+  uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1  # v3.2.0
+  with:
+    app-id: ${{ secrets.RELEASE_APP_ID }}
+    private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
-   ```yaml
-   - name: Generate GitHub App Token
-     id: app-token
-     uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1  # v3.2.0
-     with:
-       app-id: ${{ secrets.RELEASE_APP_ID }}
-       private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+- name: Use Token for Elevated Operations
+  env:
+    GH_TOKEN: ${{ steps.app-token.outputs.token }}
+  run: |
+    gh pr create --title "release"
+```
 
-   - name: Use Token for Elevated Operations
-     env:
-       GH_TOKEN: ${{ steps.app-token.outputs.token }}
-     run: |
-       gh pr create --title "release"
-   ```
+- **Scoped token handoff.** Steps requiring elevated access receive the minted token as `GH_TOKEN` or `GITHUB_TOKEN`; read-only steps keep the default `GITHUB_TOKEN`.
+- **Template workflows minting tokens:** `dev-release.yml` (Release Please) and `init-complete.yml` (variables, security settings, rulesets).
+- **Fork workflows minting tokens:** `release.yml`, `sync.yml`, `sync-template.yml`, `cascade.yml`, `adopt-fork.yml`, and `settings-apply.yml`.
+- **Settings reconciliation.** Scripts under `.github/scripts/settings-apply/` reconcile rulesets, required variables, and GHCR visibility on a schedule in `settings-apply.yml` and once at initialization in `init-complete.yml`.
+- **New fork onboarding.** New repositories inherit organization secrets and the existing organization App installation, so `init-complete.yml` authenticates without per-repository manual configuration.
 
-4. **Secrets Configuration**
+### Secrets, key lifecycle, and incident response
 
-   - `RELEASE_APP_ID`: Application ID
-   - `RELEASE_APP_PRIVATE_KEY`: Private key
-   - Set at organization level where available, otherwise per repository; `.github/scripts/rotate-app-key.sh` distributes a key from Azure Key Vault to a repository and organization secret
-
-## Alternatives Considered
-
-| Approach | Pros | Cons | Verdict |
-|----------|------|------|---------|
-| **GitHub App** | • Short-lived tokens<br>• Not tied to individuals<br>• Microsoft-recommended<br>• Granular permissions | • Initial setup complexity<br>• Requires org admin approval | **Accepted** |
-| **Personal PAT** | • Simple to create<br>• Direct user control | • Tied to individual<br>• Long-lived credentials<br>• Being phased out by Microsoft<br>• Manual rotation | Rejected |
-| **Service Account + PAT** | • Not tied to personal account | • Still requires PAT<br>• Manual rotation<br>• Requires license seat<br>• Against Microsoft policy | Rejected |
-| **Fine-grained PAT** | • Better scoping than classic PAT | • Still manual rotation<br>• 90-day max lifetime<br>• No renewal API<br>• Against policy direction | Rejected |
-| **Manual Workflows** | • No automation complexity | • Breaks automation benefits<br>• Manual intervention required<br>• Not scalable | Rejected |
+- **Secrets storage.** `RELEASE_APP_ID` (Application ID) and `RELEASE_APP_PRIVATE_KEY` (private key) live in GitHub Secrets (encrypted at rest, hidden in the UI, accessible only to workflow runs). They are set at the organization level where available and per repository otherwise.
+- **Token lifecycle.** Tokens are minted on demand per run, expire automatically after at most 1 hour, stay limited to installed repositories and configured permissions, and can be revoked manually via App settings.
+- **Key rotation and governance.** To rotate credentials, generate a new private key, distribute it from Azure Key Vault to repository and organization secrets using `.github/scripts/rotate-app-key.sh`, and revoke the old key. Maintain a secure backup of the private key for disaster recovery, audit App permissions quarterly, and require re-approval for any permission change.
+- **Compromise response.** If App credentials are compromised:
+  1. Immediately revoke the private key in App settings.
+  2. Generate a new private key.
+  3. Update organization secrets with the new key.
+  4. Review audit logs for unauthorized operations.
+  5. Document the incident per Microsoft security procedures.
 
 ## Consequences
 
-Tokens expire after one hour and are minted per run, so nothing is rotated by hand and no individual's account is on the path. The cost is setup: an organization admin must create and approve the app, any permission change needs re-approval on every installation, and the App ID and private key must be present as secrets wherever a workflow mints a token.
+### Positive
 
-## Implementation Details
+- Installation tokens expire after 1 hour and are minted per run, removing manual token rotation, individual account dependencies, and PAT policy violations.
+- New fork repositories inherit organization secrets and App installation automatically during initialization.
 
-**Application**: one GitHub App owned by the Azure organization and installed on the OSDU fork repositories. Repository permissions: contents, pull-requests, administration, workflows, and variables read-write; metadata read-only. No organization or account permissions.
+### Negative
 
-**Workflows that mint a token** (all via `actions/create-github-app-token`, pinned by SHA):
+- Initial setup requires an organization admin to create, approve, and install the App.
+- Any permission change requires re-approval on every installation.
+- `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY` must exist as secrets wherever a workflow mints a token, and the private key still requires secure backup and rotation.
 
-- Template: `dev-release.yml` (Release Please), `init-complete.yml` (variables, security settings, rulesets)
-- Forks: `release.yml`, `sync.yml`, `sync-template.yml`, `cascade.yml`, `adopt-fork.yml`, `settings-apply.yml`
+## Alternatives Considered
 
-The token is passed as `GH_TOKEN` or `GITHUB_TOKEN` to the steps that need elevated access; read-only steps keep the default token. Rulesets, required variables, and GHCR visibility are reconciled by the scripts under `.github/scripts/settings-apply/`, which `settings-apply.yml` runs on a schedule and `init-complete.yml` runs once at initialization.
-
-## Security Considerations
-
-### Token Lifecycle
-
-- **Generation**: On-demand per workflow run
-- **Lifetime**: 1 hour maximum
-- **Scope**: Limited to installed repositories and configured permissions
-- **Revocation**: Automatic expiration, manual revocation via app settings
-
-### Private Key Management
-
-- **Storage**: GitHub Secrets (encrypted at rest)
-- **Access**: Only available to workflow runs, not visible in UI
-- **Rotation**: Generate a new key, distribute it with `.github/scripts/rotate-app-key.sh`, revoke the old key
-- **Backup**: Keep secure backup of private key for disaster recovery
-
-### Permission Boundaries
-
-- **Principle of Least Privilege**: Only grant permissions actively used by workflows
-- **Installation Scope**: Only install on repositories requiring automation
-- **Regular Review**: Audit app permissions quarterly
-- **Change Management**: Re-approval required for permission changes
-
-### Incident Response
-
-**If App Credentials Are Compromised:**
-1. Immediately revoke private key in app settings
-2. Generate new private key
-3. Update organization secrets with new key
-4. Review audit logs for unauthorized operations
-5. Document incident per Microsoft security procedures
-
-### For New Fork Repositories
-
-GitHub App authentication is automatically configured:
-
-1. Initialization workflow uses app token
-2. Secrets inherited from organization
-3. App already installed on organization repositories
-4. No manual configuration required
-
-## Related Decisions
-
-- [ADR-002: GitHub Actions-Based Automation](002-github-actions-automation.md) - Workflow automation framework
-- [ADR-004: Release Please for Version Management](004-release-please-versioning.md) - Release automation using app tokens
-- [ADR-006: Two-Workflow Initialization Pattern](006-two-workflow-initialization.md) - Initialization using app tokens
-- [ADR-026: Dependabot Security Update Strategy](026-dependabot-security-update-strategy.md) - Security automation context
+- **Personal PAT.** Fast to create with direct user control; rejected because it is tied to an individual, long-lived, manually rotated, and phased out by Microsoft policy.
+- **Service account with PAT.** Decoupled from personal accounts; rejected because it still relies on a manually rotated PAT, consumes a license seat, and violates Microsoft policy.
+- **Fine-grained PAT.** Tighter scoping than classic PATs; rejected because it caps at 90 days with no renewal API, requires manual rotation, and runs against policy direction.
+- **Manual workflows.** Removes authentication setup; rejected because manual intervention breaks automation and does not scale across forks.
 
 ## References
 
+- [ADR-002: GitHub Actions-Based Automation](002-github-actions-automation.md)
+- [ADR-004: Release Please for Version Management](004-release-please-versioning.md)
+- [ADR-006: Two-Workflow Initialization Pattern](006-two-workflow-initialization.md)
+- [ADR-026: Dependabot Security Update Strategy](026-dependabot-security-update-strategy.md)
 - [Microsoft GitHub TSG: Reduce or Eliminate PAT Use](https://github.com/microsoft/github-operations/blob/main/docs/github/security/tsg/pat-elimination.md)
 - [Microsoft GitHub TSG: Securing and Evaluating GitHub Actions](https://github.com/microsoft/github-operations/blob/main/docs/security/tsg/actions.md)
 - [GitHub Docs: GitHub Apps Overview](https://docs.github.com/apps)

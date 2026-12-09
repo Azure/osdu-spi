@@ -6,20 +6,20 @@ Accepted
 
 ## Context
 
-Some template resources need deployment handling beyond copying a file to the same path:
+Direct file sync (ADR-011, ADR-012) copies files to identical paths in template and fork, and `template-workflows/` deploys workflows to `.github/workflows/`. Neither mechanism handles path remapping, conditional creation, placeholder substitution, or staging directories that must not remain in forks.
 
-1. **Issue templates**: should exist in forks but not be overwritten by every template sync
-2. **Copilot configuration**: instructions and firewall settings deployed to `.github/`, with a repository variable set from the firewall file
-3. **Prompt files**: copied into `.github/prompts/`
-4. **Service-specific configuration**: `dependabot.yml`, `upstream-filter.yml`, and `CODEOWNERS` carry a `<service>` placeholder substituted at deployment, and `NOTICE-OSDU-SPI` is rendered from the fork's upstream URL and source headers
+Four resource groups require specialized deployment:
 
-The existing sync mechanisms (ADR-011, ADR-012) handle direct sync (same path in template and fork) and workflow templates (`template-workflows/` to `.github/workflows/`). They do not cover multi-target deployment, conditional processing, substitution, or staging directories that must not exist in forks.
+- **Issue templates:** Exist in forks without being overwritten by unrelated direct template syncs.
+- **Copilot configuration:** Instructions and firewall settings deploy to `.github/`, and the firewall file also populates a repository variable.
+- **Prompt files:** Copy into `.github/prompts/`.
+- **Service-specific configuration:** `dependabot.yml`, `upstream-filter.yml`, and `CODEOWNERS` carry a `<service>` placeholder substituted at deployment, and `NOTICE-OSDU-SPI` is rendered from the fork's upstream URL and source headers.
 
 ## Decision
 
-Establish `.github/fork-resources/` as a staging area for template resources that require specialized deployment.
+**`.github/fork-resources/` serves as a template-only staging directory for resources that require specialized deployment, placeholder substitution, or create-if-missing ownership.**
 
-### Architecture
+### Directory layout
 
 ```
 Template Repository:
@@ -45,29 +45,43 @@ Fork Repository (after deployment):
 │   └── (no fork-resources/)        # Staging area removed
 ```
 
-### Deployment mechanisms
+### Deployment lifecycle
 
-1. **Initialization** (`init-complete.yml`): `init-helpers/deploy-fork-resources.sh` copies each resource to its final location, sets the Copilot firewall repository variable from `copilot-firewall-config.json`, and removes `fork-resources/`
-2. **Update** (`sync-template.yml`): when `fork-resources` changes in the template, the sync re-copies the resources that track the template (issue templates, Copilot instructions and firewall configuration, Dependabot, the triage prompt) and removes the staging directory again. Fork-owned resources follow rule 6
-3. **Sync configuration**: `.github/fork-resources` is listed in `sync_rules.directories` with `sync_all: true`, so changes are detected by template sync
+- **Sync detection:** `.github/fork-resources` is listed in `sync_rules.directories` with `sync_all: true`, so changes flow through normal template sync.
+- **Initialization (`init-complete.yml`):** `init-helpers/deploy-fork-resources.sh` deploys each resource to its final location, sets the Copilot firewall repository variable from `copilot-firewall-config.json`, and deletes `.github/fork-resources/`.
+- **Updates (`sync-template.yml`):** When `fork-resources` changes in the template, sync re-copies template-tracked resources (issue templates, Copilot instructions, Copilot firewall configuration, `dependabot.yml`, and `triage.prompt.md`) and deletes `.github/fork-resources/` again. Fork-owned resources follow the ownership rules below.
+- **Staging invariant:** `.github/fork-resources/` exists only in the template repository, never in forks. Each resource type can define its own deployment step, and every deployment path removes the staging directory after processing.
 
-### Pattern rules
+### Placeholder substitution
 
-1. **Staging only**: `fork-resources/` exists only in the template repository, never in forks
-2. **Specialized logic**: each resource type can have its own deployment step
-3. **Cleanup required**: deployment must remove `fork-resources/` after processing
-4. **Sync integration**: changes to `fork-resources` flow through the normal template sync
-5. **Service substitution**: a resource may carry a `<service>` placeholder, replaced at deployment with the service slug derived from `UPSTREAM_REPO_URL` (the URL basename). `dependabot.yml` uses this today. `upstream-filter.yml` takes its `service` from the upstream `provider/<prefix>-azure` module at initialization and falls back to the basename, since the module prefix can differ from the slug. `CODEOWNERS` reads the prefix from the fork's own `provider/<prefix>-azure` tree, falling back to the filter's `service` key, and takes `<owners>` from the `CODEOWNERS` repository variable. There is no default: a single person as sole owner could not approve their own pull requests, so an unset variable leaves the file unplanted and `settings-apply.yml` reports it.
-6. **Fork-owned after planting**: `upstream-filter.yml`, `CODEOWNERS`, `CONTRIBUTING.md` and `NOTICE-OSDU-SPI` deploy create-if-missing only. `CONTRIBUTING.md` is the exception at initialization, where it replaces the template's own contributing guide. `README.md` deploys only at initialization, replacing the template's own README with a skeleton the fork fills in; the filter strips upstream's README, so the fork owns it from then on. Once planted they belong to the fork, and template sync never overwrites them. A fork missing `CODEOWNERS` with the variable set, or missing `NOTICE-OSDU-SPI` with `UPSTREAM_REPO_URL` set, receives it on the next sync run whether or not the template changed.
+Resources may include placeholders resolved during deployment:
 
-## Alternatives Considered
+| Resource | Substitution / rendering rule |
+|---|---|
+| `dependabot.yml` | Replaces `<service>` with the service slug derived from `UPSTREAM_REPO_URL` (the URL basename). |
+| `upstream-filter.yml` | Sets `service` from the upstream `provider/<prefix>-azure` module at initialization, falling back to the `UPSTREAM_REPO_URL` basename because the module prefix can differ from the slug. |
+| `CODEOWNERS` | Reads the `<service>` prefix from the fork's `provider/<prefix>-azure` tree (falling back to the filter's `service` key) and replaces `<owners>` from the `CODEOWNERS` repository variable. |
+| `NOTICE-OSDU-SPI` | Rendered from `UPSTREAM_REPO_URL` and upstream source headers (ADR-043). |
 
-1. **Direct sync**: rejected; issue templates would be overwritten on every sync, and there is no way to deploy one source to a different path or to substitute values.
-2. **Hardcoded deployment in workflows**: rejected; every new resource type would require a workflow change.
+`CODEOWNERS` has no default owner value: a single person as sole owner could not approve their own pull requests, so an unset `CODEOWNERS` repository variable leaves the file unplanted and `settings-apply.yml` reports the missing variable.
+
+### Fork-owned resources
+
+- **Create-if-missing planting:** `upstream-filter.yml`, `CODEOWNERS`, `CONTRIBUTING.md`, and `NOTICE-OSDU-SPI` deploy only when absent. Once planted, they belong to the fork and template sync never overwrites them.
+- **Initialization replacements:** `CONTRIBUTING.md` is the exception at initialization, replacing the template's own contributing guide. `README.md` deploys only at initialization, replacing the template's README with a skeleton the fork fills in; the upstream filter strips upstream's README, leaving the fork as sole owner.
+- **Backfill on sync:** A fork missing `CODEOWNERS` (with the `CODEOWNERS` variable set) or missing `NOTICE-OSDU-SPI` (with `UPSTREAM_REPO_URL` set) receives the file on the next sync run, even if the template did not change.
 
 ## Consequences
 
-Resources are maintained in the staging directory rather than at their final path, and each resource type needs its own deployment step. Deployment logic for similar resources can diverge, and a missed cleanup would leave the staging directory in a fork.
+- Resources are maintained in `.github/fork-resources/` rather than at their final paths, adding indirection in the template repository.
+- Each resource type requires its own deployment step, so logic for similar resources can diverge over time.
+- A missed cleanup leaves `.github/fork-resources/` inside a fork.
+- In exchange, template sync handles target remapping, service substitution, and create-if-missing fork ownership cleanly without leaking template files into forks.
+
+## Alternatives Considered
+
+- **Direct sync.** Needs no deployment script, but rejected because it overwrites issue templates on every sync and cannot remap target paths or substitute values.
+- **Hardcoded deployment in workflows.** Avoids a staging directory convention, but rejected because every new resource type requires workflow changes.
 
 ## Related ADRs
 
