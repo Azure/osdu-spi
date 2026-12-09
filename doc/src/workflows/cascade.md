@@ -22,7 +22,7 @@ The workflow:
 3. **Preserves Azure ownership** - Verifies the fork-owned Azure provider and test trees remain present
 4. **Stamps Azure versions** - Updates upstream-derived versions in the fork-owned POMs after an upstream version bump
 5. **Runs validation** - Builds and tests `core,azure`, then compiles the separate core and Azure testing reactor
-6. **Creates production PR** - Opens a temporary `release/upstream-*` PR to `main`
+6. **Creates production PR** - Opens a temporary `release/upstream-*` PR to `main`, unless an open release PR already carries the `fork_integration` head; a repeat run comments that PR's number on the sync issue instead
 7. **Provides status updates** - Comments on the original sync issue with progress reports and next steps
 
 ## Three-Branch Progression
@@ -108,6 +108,7 @@ git push origin fork_integration
 - **Validation** - `core,azure` build and tests on the merged tree
 - **Fork-owned path assertion** - Fails if the Azure provider or test tree disappears
 - **Version stamping** - Aligns fork-owned Azure POMs with new upstream coordinates
+- **One release PR per head** - A queued or repeated run never opens a second release PR for the same `fork_integration` commit
 - **Human approval gates** - Production changes require explicit review
 - **Audit trail** - Every step is commented on the sync issue
 

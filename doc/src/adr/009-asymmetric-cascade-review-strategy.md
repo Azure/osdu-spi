@@ -44,7 +44,7 @@ In `cascade.yml`, job `cascade-to-integration`:
 4. On conflicts or validation failure, moves the issue to `cascade-blocked`, opens a failure issue, and stops
 
 ### Phase 2 (Production PR Creation, only after validation passes)
-Job `cascade-to-main` runs only when integration succeeded with no conflicts. It creates a `release/upstream-<timestamp>` branch from `fork_integration`, opens a PR to `main` titled `⬆️ Upstream Integration to Main <sha>` with labels `upstream-sync,human-required`, arms auto-merge with the merge-commit method (see Revision below), and comments on the tracking issue with the PR link. If arming auto-merge fails, the failure is logged as a warning and the cascade continues; a human can still merge manually.
+Job `cascade-to-main` runs only when integration succeeded with no conflicts. If an open `release/upstream-*` PR already carries `fork_integration`'s head, it comments that PR on the tracking issue and stops. Otherwise it creates a `release/upstream-<timestamp>` branch from `fork_integration`, opens a PR to `main` titled `⬆️ Upstream Integration to Main <sha>` with labels `upstream-sync,human-required`, arms auto-merge with the merge-commit method (see Revision below), and comments on the tracking issue with the PR link. If arming auto-merge fails, the failure is logged as a warning and the cascade continues; a human can still merge manually.
 
 Approving the PR is the human gate that releases auto-merge.
 
