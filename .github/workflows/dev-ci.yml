@@ -164,6 +164,16 @@ jobs:
           done
           assert_yq '.on.push.branches | (length == 1 and .[0] == "main")' ".github/template-workflows/integration-cleanup.yml" \
             "integration-cleanup must run on the push to main, where main's own workflow definition applies"
+          # gh pr list --head matches one branch name exactly; a glob there always counts zero PRs.
+          if grep -nE -- '--head[ =]+"?[^" ]*\*' .github/workflows/*.yml .github/template-workflows/*.yml; then
+            echo "::error::gh --head does not expand globs; filter headRefName with startswith() instead"
+            exit 1
+          fi
+          CASCADE=".github/template-workflows/cascade.yml"
+          assert_contains "$(yq -r '.jobs."cascade-to-main".steps[] | select(.id == "verify_integration") | .run' "$CASCADE")" '.headRefOid == $sha' \
+            "cascade-to-main must not open a release PR when one already carries fork_integration's head"
+          assert_yq '.concurrency.group | contains("github.ref") | not' "$CASCADE" \
+            "cascade runs must share one concurrency group across refs"
           SYNC=".github/template-workflows/sync.yml"
           assert_yq '.jobs."build-sync".steps[] | select(.uses != null and (.uses | test("actions/checkout"))) | .with.ref | contains("needs.sync.outputs.sync_tip")' "$SYNC" \
             "Sync Build must build the exact commit the sync job pushed"
