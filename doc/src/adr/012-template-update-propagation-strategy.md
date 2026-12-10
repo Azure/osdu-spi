@@ -1,72 +1,76 @@
 # ADR-012: Template Update Propagation Strategy
 
 ## Status
-**Accepted** - 2025-10-01  
+
+**Accepted** - 2025-10-01
 
 ## Context
 
-Following the configuration-driven sync (ADR-011), we needed a strategy for propagating template updates to existing forks. The sync configuration defined *what* should be synchronized; this decision defines *how* and *when* template updates reach forks.
+Configuration-driven synchronization (ADR-011) defines *what* syncs from the template. Forks still need a propagation mechanism defining *how* and *when* template updates arrive.
 
-Requirements:
+The mechanism must satisfy five requirements:
 
-- Template improvements reach forks without manual intervention
-- Only template infrastructure is updated, never project-specific content
-- Teams see exactly which files changed and which template commits produced them
-- Updates go through pull request review before being applied
-- Each fork records which template commit it is synchronized to
+- Template improvements reach forks without manual intervention.
+- Updates touch only template infrastructure, never project-specific content.
+- Teams see the exact changed files and template commits behind each update.
+- Updates pass pull request review before being applied.
+- Each fork records the template commit it matches.
 
-Challenges: how forks acquire the sync capability initially (bootstrap), how relevant template changes are detected, and how updates are scheduled.
+Three problems shape the design: bootstrapping existing forks into sync, detecting relevant template changes, and scheduling delivery.
 
 ## Decision
 
-Implement template update propagation through a dedicated `sync-template.yml` workflow shipped to every fork from `.github/template-workflows/`.
+**Every fork pulls template updates through `sync-template.yml`, a dedicated workflow copied from `.github/template-workflows/` that opens or updates one pull request against `main`.**
 
-### 1. Template sync workflow
+### Two-repository ownership
 
-- **Triggers**: daily at 08:00 UTC (`cron: '0 8 * * *'`) plus `workflow_dispatch`
-- **Function**: detects template changes in configured paths and opens or updates a pull request against `main`
-- **Scope**: only paths defined in the template's `.github/sync-config.json` (ADR-011)
-- **Output**: a PR titled `chore(template-sync): sync template updates <date>` labeled `template-sync`. The conventional prefix is required because the validation workflow gates PR titles. The body is computed from git: the changed files and the template commit range (ADR-023 removed generated descriptions).
+- **Template repository:** Source of truth for infrastructure improvements and template management.
+- **Fork repositories:** Receive production automation and pull updates through `sync-template.yml`.
 
-The workflow opens no tracking issue for template updates. The only issues it creates are a `human-required,template-sync` issue when `labels.json` changed (labels are not synced automatically, ADR-008) and a `template-sync-failed` issue when the run fails.
+### Triggers, PR format, and issue creation
 
-### 2. Two-repository architecture
+- **Triggers:** Daily at 08:00 UTC (`cron: '0 8 * * *'`) and `workflow_dispatch`.
+- **Scope:** Only paths defined in the template's `.github/sync-config.json` (ADR-011).
+- **Pull request output:** Opens or updates a PR against `main` titled `chore(template-sync): sync template updates <date>` with label `template-sync`. The conventional prefix satisfies validation PR title gates. The PR body is computed from git, listing changed files and the template commit range (ADR-023 removed generated descriptions).
+- **Issues:** Routine template updates open no tracking issue. The workflow creates an issue only when `labels.json` changes (labeled `human-required,template-sync`, because labels do not sync automatically per ADR-008) or when a run fails (labeled `template-sync-failed`).
 
-- **Template repository**: source of truth for infrastructure improvements
-- **Fork repositories**: receive updates via `sync-template.yml`
-- **Separation**: template management stays in the template; production automation goes to forks
+### Change detection and propagation
 
-### 3. Change detection and propagation
+1. Fetches the template's `main` branch, reads `.github/.template-sync-commit` for the last synced commit, and loads the template's `sync-config.json`.
+2. Diffs configured directories, files, and `template_workflows` between the last synced commit and template `main`.
+3. Replaces changed directories from the template, copies changed files, writes changed `template-workflows/*.yml` files to `.github/workflows/`, and redeploys `fork-resources` to their final locations (ADR-018).
+4. Updates `.github/.template-sync-commit` to the new template commit in the same commit.
 
-The workflow fetches the template's `main`, reads `.github/.template-sync-commit` for the last synced commit, loads the template's `sync-config.json`, and diffs the configured directories, files, and `template_workflows` between the two commits. Changed directories are replaced from the template, changed files are copied, and changed `template-workflows/*.yml` are written to `.github/workflows/`. Fork-resources are redeployed to their final locations (ADR-018). The tracking file is updated to the new template commit in the same commit.
+### Bootstrap strategy
 
-### 4. Bootstrap strategy
+Because `sync-template.yml` is listed in `template_workflows`, initialization copies it into every new fork and subsequent runs can update the workflow itself.
 
-The sync workflow is itself in `template_workflows`, so it is copied during initialization and can update itself.
+For repositories that predate `.github/.template-sync-commit`, the "Check for template updates" step in `sync-template.yml` auto-bootstraps. When `.github/.template-sync-commit` is missing or empty, it selects the earliest template commit touching `.github/` as baseline (falling back to the first template commit). It writes the tracking file immediately and opens a first PR covering every template change since that baseline.
 
-For repositories that predate the tracking file, the workflow auto-bootstraps: when `.github/.template-sync-commit` is missing or empty it uses the earliest template commit touching `.github/` as the baseline (falling back to the first template commit), writes the tracking file immediately, and produces a first PR covering every template change since that baseline. See the "Check for template updates" step in `sync-template.yml`.
+### Duplicate prevention
 
-### 5. Duplicate prevention
+Following the upstream sync pattern (ADR-024), `sync-template.yml` keeps at most one open template-sync PR (details in ADR-031). It looks for an open PR labeled `template-sync` targeting `main`. If one exists and the template has advanced, it force-pushes the existing branch, retitles the PR with `(updated <date>)`, and comments with the new commit range.
 
-Following the upstream sync pattern (ADR-024), the workflow keeps at most one open template-sync PR. It looks for an open PR labeled `template-sync` targeting `main`; if one exists and the template has advanced, it force-pushes the existing branch, retitles the PR with `(updated <date>)`, and comments with the new commit range. Details are in ADR-031.
-
-| Existing PR | Template changed | Action                    |
-|-------------|------------------|---------------------------|
-| No          | Yes              | Create new PR             |
-| Yes         | No               | No action                 |
-| Yes         | Yes              | Update existing branch/PR |
-| No          | No               | No action                 |
-
-## Alternatives Considered
-
-1. **Push-based updates from the template**: rejected; requires write access to every fork.
-2. **Manual update process**: rejected; relies on teams remembering to update.
-3. **Webhook-based real-time updates**: rejected; complex setup and risk of PR spam. A scheduled check is predictable.
-4. **Git submodule for template infrastructure**: rejected; does not handle selective syncing.
+| Existing PR | Template changed | Action |
+|---|---|---|
+| No | Yes | Create new PR |
+| Yes | No | No action |
+| Yes | Yes | Update existing branch/PR |
+| No | No | No action |
 
 ## Consequences
 
-Forks receive a PR whenever configured template paths change, which requires review attention. Template changes can conflict with local modifications to synced paths; the PR surfaces the conflict before merge. Forks depend on the template repository being reachable. The daily schedule means an update takes up to a day to reach forks unless triggered manually.
+- Forks receive a PR whenever configured template paths change, creating ongoing review load.
+- Template changes can conflict with local modifications to synced paths; the PR surfaces conflicts before merge.
+- Forks depend on the template repository remaining reachable.
+- Daily scheduling adds up to 24 hours of propagation delay unless triggered manually via `workflow_dispatch`.
+
+## Alternatives Considered
+
+- **Push-based updates from the template.** Delivers updates immediately on merge, but rejected because it requires write access to every fork.
+- **Manual update process.** Needs no sync workflow, but rejected because it relies on teams remembering to apply updates.
+- **Webhook-based real-time updates.** Removes schedule delay, but rejected due to setup complexity and PR spam risk; a daily schedule is predictable.
+- **Git submodule for template infrastructure.** Pins template revisions natively, but rejected because submodules cannot sync selectively.
 
 ## Related ADRs
 

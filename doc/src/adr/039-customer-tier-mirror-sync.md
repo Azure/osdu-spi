@@ -6,19 +6,19 @@ Accepted (2026-08-27)
 
 ## Context
 
-ADR-038 defines how a service fork receives upstream changes: sync generates a filtered `fork_upstream` from the upstream project's tip, the cascade merges it with the fork-owned Azure trees, and `main` becomes the finished product. Shared code, the Azure implementation, the workflows, and the filter configuration all live together on `main`.
+ADR-038 defines how a service fork receives upstream changes: sync generates a filtered `fork_upstream` from the upstream tip, cascade merges it with fork-owned Azure trees, and `main` becomes the finished product. Shared code, the Azure implementation, workflows, and filter configuration all live together on `main`.
 
-A consumer organization outside the fork's own organization needs to act as a full developer on that product: a live-syncing fork of the service repository in their own org, building and deploying with their own credentials, with a contribution path back. Two structural facts shape the design.
+A consumer organization outside the fork's organization needs a full developer loop on that product. They need a live-syncing fork of the service repository in their own org, built and deployed with their own credentials, with a contribution path back.
 
-First, contribution requires the fork network. A pull request's head branch must live in the target repository's fork network, so the consumer repository must be a true GitHub fork of the service repository. A template instantiation, however configured, can never open a PR against it. A fork also inherits every deployed workflow from the parent's `main`, but not the initialization workflows, which the parent's own initialization deleted.
+Three structural constraints shape the design:
 
-Second, the parent's `main` is already the finished product. Running the ADR-038 filter against it would destroy what the consumer wants: the engine halts on top-level entries the per-service config never classifies (`.github/`, `build/`, `CHANGELOG.md`, `doc/`, `Dockerfile`), and it strips the entire `provider/` tree wholesale, which at this tier is the code the consumer needs most. The filter is a tool for reducing an upstream project's tree to the product. Applied to the product itself it has nothing to do but damage.
-
-The tiers also cannot be told apart by looking at the tree. `.github/upstream-filter.yml` is present on both: fork-owned at the first tier, and arriving through the sync itself at the second, where deleting it would create a permanent difference against the upstream that ships it.
+- **Contribution requires the GitHub fork network.** A pull request's head branch must live in the target repository's fork network, so the consumer repository must be a true GitHub fork (a template instantiation can never open a PR against the service repository). A fork inherits every deployed workflow from the parent's `main`, but not the initialization workflows, which the parent's initialization deleted.
+- **The parent's `main` is already the finished product.** Running the ADR-038 filter against it destroys what the consumer needs: the engine halts on unclassified top-level entries (`.github/`, `build/`, `CHANGELOG.md`, `doc/`, `Dockerfile`) and strips `provider/` wholesale, discarding the Azure code.
+- **The tree cannot identify the tier.** `.github/upstream-filter.yml` exists on both tiers: fork-owned at the first tier, and synced verbatim to the second. Deleting it at the second tier creates permanent divergence against the upstream that ships it.
 
 ## Decision
 
-**A second tier of forks mirrors the first tier verbatim. The tier is selected by a repository variable, adoption replaces initialization, and every filter-dependent step is off at the mirror tier.**
+**A second tier of forks mirrors the first tier verbatim. A repository variable selects the tier, adoption replaces initialization, and every filter-dependent step turns off at the mirror tier.**
 
 ```text
 Upstream project repository
@@ -32,67 +32,65 @@ Service repository main        (the finished product)
 Customer fork main             (the same product, plus local work)
 ```
 
-The customer fork runs the same three-branch model, the same workflows, and the same cascade. Only the sync's tree source and the filter-dependent steps differ.
+Customer forks run the same three-branch model, workflows, and cascade. Only the sync tree source and filter-dependent steps differ.
 
 ### The tier is a repository variable
 
-The repository variable `SYNC_MODE` selects the behavior: `mirror` selects the customer tier, and unset or `filter` preserves existing behavior. No first-tier fork or template sets the variable, so every existing repository is unaffected. A variable is the only reliable selector: the filter configuration file exists on both tiers, arrives at the customer tier through the mirror, and cannot be removed there without permanently diverging from upstream. The adoption workflow sets the variable once; `sync.yml`, `cascade.yml`, `sync-template.yml`, and `validate.yml` read it.
+The repository variable `SYNC_MODE` controls sync behavior: `mirror` selects the customer tier, while unset or `filter` keeps first-tier behavior. No first-tier fork or template sets `SYNC_MODE`, leaving every existing repository unaffected.
+
+A variable is the only reliable selector because `.github/upstream-filter.yml` exists on both tiers and cannot be removed at the mirror tier without permanent upstream divergence. The adoption workflow sets `SYNC_MODE` once, and `sync.yml`, `cascade.yml`, `sync-template.yml`, and `validate.yml` read it.
 
 ### Mirror generation reuses the generate-not-merge plumbing
 
-Mirror mode changes one thing inside `generate-branch.sh`: the tree. Instead of extracting, filtering, and re-serializing, the generated tree is the upstream tip's own tree object. Everything else is shared with filter mode: the no-op detection by tree equality, the merge-shaped commit whose first parent is the previous `fork_upstream` tip and whose second parent is the upstream tip, the first-generation single-parent case, and the `Upstream-Sha` trailer. The `Filter-Rev` trailer carries the literal sentinel `mirror`, so every commit on a mirror `fork_upstream` still states exactly how it was produced. The filter engine never runs, no report is produced, and the config argument is accepted but never read.
-
-Keeping one code path matters more than the two lines it saves. The sync branch, the PR into `fork_upstream`, duplicate detection, the meta commit, the cascade trigger, and the release PR all behave identically at both tiers because they only ever see a commit and a tree.
+- **Tree source only.** Mirror mode changes one thing in `generate-branch.sh`: instead of extracting, filtering, and re-serializing, the generated tree is the upstream tip's own tree object. The filter engine never runs, no report is produced, and the config argument is accepted without being read.
+- **Shared commit and provenance plumbing.** Mirror mode reuses no-op detection by tree equality, the merge-shaped commit (first parent: previous `fork_upstream` tip; second parent: upstream tip), the first-generation single-parent case, and the `Upstream-Sha` trailer. The `Filter-Rev` trailer records the literal sentinel `mirror`, stating how each commit was built.
+- **Identical downstream flow.** Sync branches, PRs into `fork_upstream`, duplicate detection, meta commits, cascade triggers, and release PRs behave identically at both tiers because every downstream step operates only on commits and trees.
 
 ### Filter-dependent steps are off, not vacuous
 
-Two cascade steps exist to defend the first tier's ownership split: the assertion that the fork-owned Azure trees survived the merge, and the version stamp on the fork-owned poms. At the mirror tier there is no ownership split. The Azure trees are upstream-owned content that arrived through the mirror, so the assertion can only pass vacuously, and the stamp is strictly a liability: any rewrite it ever made would land in pom lines the upstream also owns and edits, creating a permanent divergence and a merge conflict on every future upstream version bump. Both steps are gated off when `SYNC_MODE` is `mirror`, regardless of the config file's presence.
-
-Template sync is off entirely at this tier. Workflow and configuration updates reach the customer fork through the mirror of the parent's `main`, which is where the template's changes land after the parent's own template sync. A second delivery channel would fight the first: it would overwrite files the mirror also delivers and would plant a filter config derived from the wrong repository name. One channel, the mirror, carries everything.
-
-Validation regains coverage instead. At the first tier, sync PRs build `core` only, in `sync.yml`, because the filtered tree has no `provider/` and no workflows (ADR-021). At the mirror tier `fork_upstream` carries the full product and the parent's workflows, so sync PRs take `validate.yml`'s `pull_request` trigger, build the full profile set and the images, and a broken Azure module fails on the sync PR rather than later inside the cascade.
+- **Cascade guards disabled.** Two cascade steps defend the first tier's ownership split: the survival assertion for fork-owned Azure trees, and version stamping on fork-owned poms. At the mirror tier, Azure trees arrive as upstream-owned content, making the assertion vacuous and version stamping a liability (rewriting upstream-owned pom lines would create permanent divergence and merge conflicts on every upstream version bump). Both steps turn off when `SYNC_MODE` is `mirror`, regardless of whether `.github/upstream-filter.yml` exists.
+- **Template sync disabled.** Workflow and configuration updates reach the customer fork through the mirror of the parent's `main`, where the parent's own template sync delivers them. Running template sync at the mirror tier would fight the mirror, overwrite mirrored files, and plant a filter config derived from the wrong repository name. One delivery channel carries everything.
+- **Full validation on sync PRs.** First-tier sync PRs build `core` only in `sync.yml` because the filtered tree lacks `provider/` and workflows (ADR-021). At the mirror tier, `fork_upstream` carries the full product and parent workflows, so sync PRs trigger `validate.yml` on `pull_request`, build the full profile set and images, and catch broken Azure modules before cascade.
 
 ### Adoption replaces initialization
 
-A fork of an initialized repository needs no content: `main` is the parent's `main` at fork time, and it carries the engine, the rulesets, the label definitions, and the settings scripts. What it lacks is state. The shipped `Adopt Fork` workflow (`workflow_dispatch`) supplies it:
+A fork of an initialized repository already has the parent's `main` content (engine, rulesets, label definitions, and settings scripts), but lacks repository state. The shipped `Adopt Fork` workflow (`workflow_dispatch`) configures that state:
 
-- `fork_upstream` and `fork_integration` created at the merge base with the upstream's default branch: for a fresh fork that is the tip itself, and for a fork whose `main` was customized before adoption it is the fork point. Pre-adoption local commits must never enter the `fork_upstream` lineage, or the first mirror sync's three-way merge would revert them off `main`
-- the system labels from `.github/labels.json`
-- the branch rulesets via the same idempotent script the settings cadence uses
-- repository settings the cascade depends on (auto-merge, merge commits)
-- the variables: `UPSTREAM_REPO_URL` (auto-detected from the fork's GitHub parent, overridable by input), `SYNC_MODE=mirror`, and `INITIALIZATION_COMPLETE` last
+- **Branches at merge base.** Creates `fork_upstream` and `fork_integration` at the merge base with the upstream default branch (the tip for a fresh fork, or the fork point if `main` was customized before adoption). Pre-adoption local commits never enter the `fork_upstream` lineage, preventing the first mirror sync's three-way merge from reverting them off `main`.
+- **Labels, rulesets, and settings.** Applies system labels from `.github/labels.json`, configures branch rulesets with the same idempotent script used by settings sync, and enables cascade-required repository settings (auto-merge, merge commits).
+- **Repository variables.** Sets `UPSTREAM_REPO_URL` (auto-detected from the GitHub parent, overridable by input), `SYNC_MODE=mirror`, and `INITIALIZATION_COMPLETE` last.
 
-The workflow refuses to run where `INITIALIZATION_COMPLETE` is already `true`, which protects every first-tier fork inheriting it. Ordering is the idempotency design: the completion variable is both the entry guard and the final mutation, so a partially failed adoption is simply re-dispatched and completed steps skip or reconcile. Authentication uses the consumer organization's own GitHub App, the same two secrets every other write path already requires.
+`Adopt Fork` refuses to run if `INITIALIZATION_COMPLETE` is already `true`, protecting every first-tier fork that inherits it. Placing `INITIALIZATION_COMPLETE` last makes adoption idempotent: re-dispatching after a partial failure skips or reconciles completed steps. Authentication uses the consumer organization's own GitHub App, via the same two secrets every other write path requires.
 
 ## Consequences
 
 ### Positive
 
-- A consumer organization operates a full developer loop on a service repository without any access to the parent organization: live sync in, their own build and release, contribution PRs back through the fork network.
-- One engine, one sync workflow, one cascade at both tiers. Mirror mode is a tree-source switch plus three gates, not a parallel machinery.
-- The filter runs exactly once per change, at the first tier. The mirror tier inherits its output verbatim, so a classification decision never has to be made twice.
-- Every existing repository is untouched. The mode variable defaults to today's behavior, and nothing at the first tier reads it as anything but unset.
+- A consumer organization runs a full developer loop without access to the parent organization: live sync in, local builds and releases, and contribution PRs back through the fork network.
+- Both tiers share one engine, one sync workflow, and one cascade. Mirror mode is a tree-source switch plus three gates, not parallel machinery.
+- Filtering runs once per change at the first tier, and the mirror tier inherits its output verbatim without duplicating classification decisions.
+- Existing first-tier repositories stay untouched because `SYNC_MODE` defaults to filter mode when unset.
 
 ### Negative
 
-- Releases on both tiers touch the same files. The customer's release automation commits to `CHANGELOG.md` and the release manifest on their `main`, and the mirror delivers the parent's own edits to the same files, so a sync that follows releases on both sides can conflict there. The conflicts are shallow and mechanical (keep both changelog entries, keep the local manifest value) and flow through the existing cascade conflict process. Making those files fork-owned at the mirror tier would itself require editing mirrored configuration, which is the same permanent-difference problem in different clothes.
-- Any customer change to `main` outside their own feature work is a standing difference against the mirror and will surface in every sync until it is contributed upstream or reverted. This is inherent to being a mirror, not a defect: the model tolerates it because `main` only receives the mirror through merges, never resets.
-- Sync PR validation at the mirror tier builds the full profile set, so it needs the consumer's build secrets before the first sync merges, slightly earlier than the first tier requires them.
-- The fork-owned path assertion is off at this tier, so an upstream deletion of the Azure trees would mirror through silently. At this tier that is correct behavior: the parent repository is the authority on its own product.
+- Releases on both tiers edit `CHANGELOG.md` and the release manifest. Syncing after releases on both sides can raise shallow, mechanical conflicts (keep both changelog entries, keep the local manifest value) handled through the standard cascade conflict flow. Making those files fork-owned at the mirror tier would require editing mirrored config, recreating permanent divergence.
+- Customer changes to `main` outside feature work remain a standing diff against the mirror and reappear on sync until contributed upstream or reverted. Because `main` receives the mirror via merges rather than resets, the model tolerates this diff.
+- Mirror-tier sync PR validation builds the full profile set, requiring the consumer's build secrets before the first sync merges (earlier than at the first tier).
+- Disabling the fork-owned path assertion means an upstream deletion of Azure trees mirrors through silently. At this tier, the parent repository is authoritative on its own product.
 
 ### Neutral
 
-- The `Filter-Rev: mirror` sentinel keeps the trailer contract intact, so tooling that reads generation provenance needs no special case.
-- `Adopt Fork` ships to every fork as an inert workflow. First-tier forks carry it but cannot run it past the guard.
-- The required checks are the same on every tier. The deploy lane (ADR-041) skips with a visible reason on a fork that is not onboarded, so the summary check stays green without any per-fork ruleset filtering.
+- The `Filter-Rev: mirror` sentinel preserves the trailer contract so provenance tooling needs no special case.
+- `Adopt Fork` ships to every fork as an inert workflow on first-tier repositories, blocked by the `INITIALIZATION_COMPLETE` guard.
+- Required checks stay identical across tiers. The deploy lane (ADR-041) skips with a visible reason on non-onboarded forks, keeping the summary check green without per-fork ruleset filtering.
 
 ## Alternatives Considered
 
-- **Template instantiation pointing at the service repository as upstream.** Rejected. No fork network, so no contribution path; and initialization would run the filter against the finished product, which halts by design.
-- **A permissive per-tier filter configuration instead of a mode.** Rejected. The wholesale `provider/` strip is hardcoded ahead of any configuration, and a config that classified the entire product tree would be a maintenance surface whose only purpose is to make the filter do nothing.
-- **Selecting the mode from the tree or the config file.** Rejected. The config file exists on both tiers and arrives at the mirror tier through the sync itself; structure-based detection would misclassify exactly when it matters most, mid-transition.
-- **Plain merge sync at the mirror tier.** Rejected. The generate-not-merge plumbing is already proven, produces identical no-op and provenance semantics at both tiers, and avoids reintroducing a second sync mechanism that the duplicate-prevention and meta-commit layers would have to special-case.
-- **Disabling release automation at the mirror tier to avoid the changelog conflicts.** Rejected. The consumer needs their own release line for their own deployments; a recurring shallow conflict is a fair price for it.
+- **Template instantiation pointing at the service repository as upstream.** Rejected: breaks the fork network (eliminating PR contributions back) and runs the filter against the finished product, which halts by design.
+- **Permissive per-tier filter configuration instead of a mode.** Rejected: wholesale `provider/` stripping is hardcoded ahead of config, and classifying the whole product tree adds a maintenance surface solely to make the filter a no-op.
+- **Inferring the mode from the tree or config file.** Rejected: `.github/upstream-filter.yml` exists on both tiers and arrives via sync at the mirror tier, causing misclassification mid-transition.
+- **Plain merge sync at the mirror tier.** Rejected: the generate-not-merge plumbing is already proven, delivers identical no-op and provenance semantics across tiers, and avoids special-casing duplicate-prevention and meta-commit logic for a second sync mechanism.
+- **Disabling release automation at the mirror tier to avoid changelog conflicts.** Rejected: consumers need an independent release line for their own deployments, making occasional shallow conflicts an acceptable cost.
 
 ---
 
