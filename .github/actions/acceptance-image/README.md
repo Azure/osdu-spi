@@ -36,6 +36,23 @@ graph carries ranges (`os-core-test` pulls `io.cucumber` ranges today) and a
 later run can resolve a different set. Registry availability is still required.
 A fork that needs a frozen set pins those ranges in its own suite pom.
 
+## Prewarm repository order
+
+The prewarm asks Maven Central before the repositories a suite pom declares,
+for artifacts and for plugins. The Dockerfile writes a global settings file that
+lists Central and names it in `MAVEN_ARGS` for the prewarm step only. That file
+replaces the installation's settings, so it restates Maven's block on plain-HTTP
+repositories. A suite pom lists the community
+registry, which Maven would otherwise ask first for every artifact, and that
+registry counts each unauthenticated request, found or not, against an hourly
+allowance per address. A cold graph is mostly third-party artifacts the
+registry does not host, enough to spend the allowance in one build. Artifacts
+Central lacks still resolve from the community registry, and a run keeps the
+order the suite declares.
+
+The notices and the entrypoint are copied after the prewarm, so a notice
+refresh reuses the resolved layers instead of resolving the graph again.
+
 ## Suite selection
 
 `resolve-suite.sh` picks the modules baked into the image:

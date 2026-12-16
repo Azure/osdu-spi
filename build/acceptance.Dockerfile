@@ -46,8 +46,46 @@ ARG PYTEST_SUITES=""
 ARG PIP_INDEX_URL=https://packagefeedproxy.microsoft.io/pypi/simple/
 WORKDIR /suite
 COPY --from=select /suite/ /suite/
-COPY LICENSE NOTICE NOTICE-OSDU-SPI /licenses/
-COPY --chmod=0755 build/acceptance-entrypoint.sh /usr/local/bin/acceptance-entrypoint.sh
+
+# The prewarm asks Maven Central before the repositories a suite pom declares. The community
+# registry counts every request, found or not, against an hourly allowance per address, and a
+# cold graph of third-party artifacts spends it. Build only: a run keeps the suite's own order.
+# A global settings file replaces the installation's, so Maven's block on plain-HTTP repositories
+# is restated.
+COPY <<'EOF' /usr/share/maven/conf/central-first.settings.xml
+<settings>
+  <mirrors>
+    <mirror>
+      <id>maven-default-http-blocker</id>
+      <mirrorOf>external:http:*</mirrorOf>
+      <url>http://0.0.0.0/</url>
+      <blocked>true</blocked>
+    </mirror>
+  </mirrors>
+  <profiles>
+    <profile>
+      <id>central-first</id>
+      <repositories>
+        <repository>
+          <id>central</id>
+          <url>https://repo.maven.apache.org/maven2</url>
+          <snapshots><enabled>false</enabled></snapshots>
+        </repository>
+      </repositories>
+      <pluginRepositories>
+        <pluginRepository>
+          <id>central</id>
+          <url>https://repo.maven.apache.org/maven2</url>
+          <snapshots><enabled>false</enabled></snapshots>
+        </pluginRepository>
+      </pluginRepositories>
+    </profile>
+  </profiles>
+  <activeProfiles>
+    <activeProfile>central-first</activeProfile>
+  </activeProfiles>
+</settings>
+EOF
 
 # Each suite resolves its own graph; a multi-module suite (a testing/ reactor whose provider
 # module depends on a sibling core module) also needs that sibling installed, so the reactor is
@@ -63,6 +101,7 @@ COPY --chmod=0755 build/acceptance-entrypoint.sh /usr/local/bin/acceptance-entry
 # only a real run. The filter goes through -Dtest/-Dit.test: plugins older than 3.0.0-M6 reject
 # one in an excludes file.
 RUN set -eu; \
+    export MAVEN_ARGS="--global-settings /usr/share/maven/conf/central-first.settings.xml"; \
     SETTINGS=""; \
     if [ -f /suite/.mvn/community-maven.settings.xml ]; then SETTINGS="--settings /suite/.mvn/community-maven.settings.xml"; fi; \
     for dir in ${SUITE_DIRS:?SUITE_DIRS build-arg is required}; do \
@@ -102,6 +141,10 @@ RUN set -eu; \
           [ "$attempt" -lt 3 ] || exit 1; attempt=$((attempt + 1)); sleep 15; \
         done ); \
     done
+
+# After the prewarm, so a change to a notice or the entrypoint reuses the resolved layers.
+COPY LICENSE NOTICE NOTICE-OSDU-SPI /licenses/
+COPY --chmod=0755 build/acceptance-entrypoint.sh /usr/local/bin/acceptance-entrypoint.sh
 
 # Arguments are argv tokens for the suite's runner, never a shell string.
 ENTRYPOINT ["/usr/local/bin/acceptance-entrypoint.sh"]
