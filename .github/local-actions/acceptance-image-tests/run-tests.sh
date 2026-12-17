@@ -221,6 +221,14 @@ grep -qF -- "'-Dtest=**/*#spiPrewarmNoTestMethod' '-Dit.test=**/*#spiPrewarmNoTe
 grep -qF -- '-Dsurefire.failIfNoSpecifiedTests=false -Dit.failIfNoSpecifiedTests=false' "$DOCKERFILE" || die "a module with no test classes must not fail the prewarm"
 grep -qF -- '-Dcucumber.execution.dry-run=true' "$DOCKERFILE" || die "a Cucumber runner ignores the method filter, so the prewarm must dry-run it: no hook or step may run at build"
 grep -qF -- '-name surefire-reports -o -name failsafe-reports' "$DOCKERFILE" || die "prewarm reports must not reach the image, where a suite verdict would read them"
+grep -qF 'export MAVEN_ARGS="--global-settings /usr/share/maven/conf/central-first.settings.xml"' "$DOCKERFILE" || die "the prewarm must ask Maven Central first: the community registry's hourly allowance does not cover a cold graph"
+grep -q '^COPY <<.EOF. /usr/share/maven/conf/central-first.settings.xml$' "$DOCKERFILE" || die "the Central-first settings the prewarm names must be written into the image"
+grep -q '<pluginRepository>' "$DOCKERFILE" || die "Central must come first for plugins too: a suite pom can list the community registry as a plugin repository"
+grep -q '<id>maven-default-http-blocker</id>' "$DOCKERFILE" && grep -q '<blocked>true</blocked>' "$DOCKERFILE" \
+  || die "the Central-first settings replace the installation's, so they must restate Maven's block on plain-HTTP repositories"
+! grep -q 'MAVEN_ARGS' "$ENTRYPOINT" || die "Central-first is for the build: a run keeps the repository order the suite declares"
+[ "$(grep -n '^COPY LICENSE NOTICE NOTICE-OSDU-SPI /licenses/$' "$DOCKERFILE" | cut -d: -f1)" -gt "$(grep -n '^RUN ' "$DOCKERFILE" | tail -1 | cut -d: -f1)" ] \
+  || die "notices must be copied after the prewarm, so a notice refresh reuses the resolved layers"
 grep -q 'linux/amd64' "$HERE/../../actions/acceptance-image/action.yml" || die "amd64-only platform lost"
 head -1 "$ENTRYPOINT" | grep -q '^#!/bin/sh' || die "entrypoint must be POSIX sh"
 grep -q 'exec mvn' "$ENTRYPOINT" || die "entrypoint must exec maven with argv"
