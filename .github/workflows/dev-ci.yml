@@ -248,6 +248,12 @@ jobs:
           assert_contains "$BUILD_RUN" '*/target/site/jacoco/*' \
             "The coverage summary must still read the JaCoCo report from target/site/jacoco"
 
+          # Actions doesn't expand shell variables in env: values, so a $HOME there reaches the tool as literal text (#316).
+          for f in .github/template-workflows/*.yml .github/actions/*/action.yml; do
+            assert_yq '[.. | select(tag == "!!map" and has("env")) | .env | select(tag == "!!map") | .[] | select(tag == "!!str" and test("\$HOME"))] | length == 0' "$f" \
+              "An env: value contains \$HOME, which Actions passes through unexpanded; set it in the run script instead"
+          done
+
           # A PR-head checkout in the read-only docker-build job is a CodeQL cache-poisoning finding (#164).
           assert_yq '[.jobs."docker-build".steps[] | select(.uses != null and (.uses | test("actions/checkout"))) | .with.ref == null] | select(length > 0) | all' "$VALIDATE" \
             "docker-build must check out github.sha, never a PR head"

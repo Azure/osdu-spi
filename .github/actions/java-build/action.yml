@@ -110,7 +110,6 @@ runs:
           mvn $MAVEN_CLI_OPTS clean install
         fi
       env:
-        MAVEN_OPTS: "-Dmaven.repo.local=$HOME/.m2/repository"
         MAVEN_PROFILE: ${{ inputs.maven_profile }}
         GENERATE_COVERAGE: ${{ inputs.generate_coverage }}
 
