@@ -159,7 +159,6 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: ${{ steps.java.outputs.version }}
-          cache: 'maven'
 
       - name: Setup Python
         if: matrix.language == 'python'

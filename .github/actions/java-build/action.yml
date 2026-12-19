@@ -58,8 +58,16 @@ runs:
       with:
         java-version: ${{ steps.java.outputs.version }}
         distribution: 'temurin'
-        cache: 'maven'
-        cache-dependency-path: '**/pom.xml'
+
+    # actions/cache, not setup-java's cache: setup-java's key can't be versioned when an entry goes bad.
+    - name: "Cache Maven Packages"
+      if: steps.check_pom.outputs.has_pom == 'true'
+      uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae  # v5.0.5
+      with:
+        path: ~/.m2/repository
+        key: ${{ runner.os }}-m2-v2-${{ hashFiles('**/pom.xml') }}
+        restore-keys: |
+          ${{ runner.os }}-m2-v2-
 
     - name: "Setup Maven"
       if: steps.check_pom.outputs.has_pom == 'true'
@@ -110,9 +118,18 @@ runs:
           mvn $MAVEN_CLI_OPTS clean install
         fi
       env:
-        MAVEN_OPTS: "-Dmaven.repo.local=$HOME/.m2/repository"
         MAVEN_PROFILE: ${{ inputs.maven_profile }}
         GENERATE_COVERAGE: ${{ inputs.generate_coverage }}
+
+    # Resolver marks locally installed files with an empty repository id; a cached copy would mask a missing reactor module.
+    - name: "Drop installed project artifacts from the Maven cache"
+      if: steps.check_pom.outputs.has_pom == 'true'
+      shell: bash
+      run: |
+        [ -d "$HOME/.m2/repository" ] || exit 0
+        find "$HOME/.m2/repository" -name _remote.repositories -exec grep -q '>=$' {} \; -print0 \
+          | while IFS= read -r -d '' f; do rm -rf -- "$(dirname -- "$f")"; done
+        find "$HOME/.m2/repository" -name maven-metadata-local.xml -delete
 
     - name: "Upload Build Artifacts"
       if: steps.check_pom.outputs.has_pom == 'true'

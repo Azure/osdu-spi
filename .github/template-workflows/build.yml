@@ -93,8 +93,6 @@ jobs:
         with:
           java-version: ${{ steps.java.outputs.version }}
           distribution: 'temurin'
-          cache: 'maven'
-          cache-dependency-path: '**/pom.xml'
 
       - name: "Setup Maven"
         uses: ./.github/actions/setup-maven
@@ -102,10 +100,10 @@ jobs:
       - name: "Cache Maven Packages"
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
         with:
-          path: |
-            ~/.m2/repository
-            !~/.m2/repository/org/opengroup/osdu
-          key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-m2-v2-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-m2-v2-
 
       - name: "Export build environment"
         if: vars.BUILD_ENV != ''
@@ -114,8 +112,6 @@ jobs:
         run: bash .github/actions/java-build/build-env.sh
 
       - name: "Generate Coverage Report"
-        env:
-          MAVEN_OPTS: "-Dmaven.repo.local=$HOME/.m2/repository"
         run: |
           # flatten substitutes the version into pom comments, so keep it to [A-Za-z0-9._-] with no '--'.
           SAFE_REF=$(printf '%s' "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9._' '-' | tr -s '-')
