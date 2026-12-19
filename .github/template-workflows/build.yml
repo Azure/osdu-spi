@@ -93,8 +93,6 @@ jobs:
         with:
           java-version: ${{ steps.java.outputs.version }}
           distribution: 'temurin'
-          cache: 'maven'
-          cache-dependency-path: '**/pom.xml'
 
       - name: "Setup Maven"
         uses: ./.github/actions/setup-maven
