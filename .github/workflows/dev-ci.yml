@@ -259,7 +259,7 @@ jobs:
             [ "$(basename "$f")" = "copilot-setup-steps.yml" ] && continue
             assert_yq '[.. | select(tag == "!!map" and has("uses")) | select(.uses | test("actions/setup-java")) | select(.with.cache != null)] | length == 0' "$f" \
               "setup-java must not cache Maven; the m2-v2 actions/cache step owns ~/.m2/repository"
-            assert_yq '[.. | select(tag == "!!map" and has("uses")) | select(.uses | test("actions/cache@")) | select(.with.key | test("-m2-")) | select(.with.path != "~/.m2/repository")] | length == 0' "$f" \
+            assert_yq '[.. | select(tag == "!!map" and has("uses")) | select(.uses | test("actions/cache(/restore|/save)?@")) | select(.with.key | test("-m2-")) | select(.with.path != "~/.m2/repository")] | length == 0' "$f" \
               "A Maven actions/cache step must cache exactly ~/.m2/repository so every job shares one entry"
           done
 

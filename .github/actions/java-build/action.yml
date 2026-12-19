@@ -121,6 +121,15 @@ runs:
         MAVEN_PROFILE: ${{ inputs.maven_profile }}
         GENERATE_COVERAGE: ${{ inputs.generate_coverage }}
 
+    # Resolver marks locally installed files with an empty repository id; a cached copy would mask a missing reactor module.
+    - name: "Drop installed project artifacts from the Maven cache"
+      if: steps.check_pom.outputs.has_pom == 'true'
+      shell: bash
+      run: |
+        [ -d "$HOME/.m2/repository" ] || exit 0
+        find "$HOME/.m2/repository" -name _remote.repositories -exec grep -q '>=$' {} \; -print \
+          | xargs -r -n1 dirname | xargs -r rm -rf
+
     - name: "Upload Build Artifacts"
       if: steps.check_pom.outputs.has_pom == 'true'
       uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
