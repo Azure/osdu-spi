@@ -35,7 +35,7 @@ JaCoCo is invoked as `org.jacoco:jacoco-maven-plugin:0.8.14:report` from the act
 
 ### Community repository access
 
-When `.mvn/community-maven.settings.xml` is present the action passes it to Maven. The repository at `https://community.opengroup.org/api/v4/groups/17/-/packages/maven` allows anonymous read, so no registry secret is required to build. Publishing happens outside these workflows and needs its own authentication.
+When `.mvn/community-maven.settings.xml` is present the action passes it to Maven. The repository at `https://community.opengroup.org/api/v4/groups/17/-/packages/maven` allows anonymous read, so no registry secret is required to build. Upstream's settings can attach a `Job-Token` header filled from `CI_JOB_TOKEN`, which GitHub Actions does not set, so every Maven entry point sets it empty, which the registry treats as anonymous. Publishing happens outside these workflows and needs its own authentication.
 
 ### Container images
 

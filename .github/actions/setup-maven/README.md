@@ -11,6 +11,7 @@ Every Maven build the template runs calls this action before Maven: `java-build`
 - Downloads `apache-maven-<version>-bin.tar.gz` from Maven Central and verifies it against the pinned SHA-512 before extracting. A mismatch fails the step.
 - Installs into the runner tool cache (`$RUNNER_TOOL_CACHE/maven/<version>/x64`) and skips the download when that version is already there.
 - Prepends its `bin` to `GITHUB_PATH`, sets `M2_HOME`, and prints `mvn -v` so the build log records the version used.
+- Exports an empty `CI_JOB_TOKEN`. Upstream's `.mvn/community-maven.settings.xml` can send `Job-Token: ${env.CI_JOB_TOKEN}` to the community registry. The registry reads an empty token as anonymous but answers 401 to the unexpanded text Maven sends when the variable is unset.
 
 The action takes no inputs. The version is a template constant, not a per-fork setting, so `BUILD_ENV` refuses `M2_HOME` and `MAVEN_HOME`.
 

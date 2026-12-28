@@ -131,7 +131,7 @@ note "resolve: inputs, manifest and variables from the descriptor"
 rm -rf "$TMP/out"
 out=$(resolve "$FORK")
 sha12=${F:0:12}
-grep -qxF "##vso[task.setvariable variable=MAVEN_ARGS]--settings=$FORK/.mvn/community-maven.settings.xml -P core,azure -pl provider/demo-azure -am" <<<"$out" \
+grep -qxF "##vso[task.setvariable variable=MAVEN_ARGS]--settings=$FORK/.mvn/community-maven.settings.xml -Denv.CI_JOB_TOKEN= -P core,azure -pl provider/demo-azure -am" <<<"$out" \
   || die "MAVEN_ARGS not set to the inferred module: $out"
 grep -qxF "##vso[task.setvariable variable=dockerImagesToScan]ghcr.io/azure/osdu-spi-demo:sha-$sha12,ghcr.io/azure/osdu-spi-demo-load:sha-$sha12" <<<"$out" \
   || die "images not the commit's service and loader images: $out"

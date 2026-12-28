@@ -38,7 +38,7 @@ componentGovernance:
 
 | Output | Value |
 | --- | --- |
-| `MAVEN_ARGS` | `--settings=<checkout>/.mvn/community-maven.settings.xml -P <profiles> -pl <module> -am`. Maven 3.9+ reads it when the Maven detector runs `dependency:tree`, so detection covers the shipped module and its parents only. |
+| `MAVEN_ARGS` | `--settings=<checkout>/.mvn/community-maven.settings.xml -Denv.CI_JOB_TOKEN= -P <profiles> -pl <module> -am`. Maven 3.9+ reads it when the Maven detector runs `dependency:tree`, so detection covers the shipped module and its parents only. |
 | `dockerImagesToScan` | `ghcr.io/<owner>/<image>:sha-<12>`, plus `<image>-load:sha-<12>` when `deployments/shared-schemas` is not empty. Validation names both by the fork's `SERVICE_NAME` variable, which Azure DevOps cannot read, so a fork that sets it repeats it as `image`. |
 | `cgmanifest.json` | The upstream commit of the newest generated upstream tree (its `Upstream-Sha`, which must equal its last parent), every `Seeded-From` commit, and the Application Insights agent version from `build/Dockerfile`. No detector sees these. |
 | `cg-inputs.json` | Everything above, in the `cg-scan` artifact. |

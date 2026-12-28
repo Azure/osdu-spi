@@ -196,6 +196,10 @@ jobs:
             "The sandbox script sits in the writable workspace; exec keeps host bash from reading lines the build appends"
           assert_contains "$(cat .github/actions/setup-maven/action.yml)" '(cd / && "$MAVEN_HOME_DIR/bin/mvn" -v)' \
             "setup-maven runs on the host before the sandbox and must not read the workspace's .mvn/jvm.config"
+          assert_contains "$(cat .github/actions/setup-maven/action.yml)" 'echo "CI_JOB_TOKEN=" >> "$GITHUB_ENV"' \
+            "setup-maven must export an empty CI_JOB_TOKEN; unset, the settings' Job-Token header gets a 401"
+          assert_contains "$SANDBOX" 'echo "CI_JOB_TOKEN=" > "$env_file"' \
+            "The sandbox does not inherit GITHUB_ENV, so it must set its own empty CI_JOB_TOKEN"
           assert_yq '.jobs."build-sync".permissions | (.contents == "read" and (keys | length) == 1)' "$SYNC" \
             "Sync Build runs unreviewed upstream code and must hold read access only"
           assert_yq '[.jobs."build-sync" | .. | select(tag == "!!str" and test("secrets\."))] | length == 0' "$SYNC" \

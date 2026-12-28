@@ -98,11 +98,11 @@ Some upstream tests read an environment variable that upstream CI sets for every
 SIS_DATA=$GITHUB_WORKSPACE/apachesis_setup/SIS_DATA
 ```
 
-A malformed line, or a name the runner or the build owns (`PATH`, `HOME`, `SHELL`, `ENV`, `BASH_ENV`, `CI`, `JAVA_HOME`, `M2_HOME`, `MAVEN_HOME`, `MAVEN_OPTS`, `MAVEN_PROFILE`, `GENERATE_COVERAGE`, `NODE_OPTIONS`, `LD_PRELOAD`, `LD_LIBRARY_PATH`, and anything starting with `GITHUB_`, `RUNNER_` or `ACTIONS_`), fails the build with an error naming the line. Unset, nothing is exported.
+A malformed line, or a name the runner or the build owns (`PATH`, `HOME`, `SHELL`, `ENV`, `BASH_ENV`, `CI`, `CI_JOB_TOKEN`, `JAVA_HOME`, `M2_HOME`, `MAVEN_HOME`, `MAVEN_OPTS`, `MAVEN_PROFILE`, `GENERATE_COVERAGE`, `NODE_OPTIONS`, `LD_PRELOAD`, `LD_LIBRARY_PATH`, and anything starting with `GITHUB_`, `RUNNER_` or `ACTIONS_`), fails the build with an error naming the line. Unset, nothing is exported.
 
 ### Community Repository Access
 
-When present, `.mvn/community-maven.settings.xml` supplies the OSDU dependency repository configuration. Dependency downloads use the repository's public read access, so the build workflows do not require Maven registry secrets. Maven publication is outside the scope of these workflows and would require separate authenticated configuration.
+When present, `.mvn/community-maven.settings.xml` supplies the OSDU dependency repository configuration. Dependency downloads use the repository's public read access, so the build workflows do not require Maven registry secrets. The build sets `CI_JOB_TOKEN` empty, because the settings can send it as a header and the registry rejects an unexpanded placeholder with a 401. Maven publication is outside the scope of these workflows and would require separate authenticated configuration.
 
 ## Performance
 

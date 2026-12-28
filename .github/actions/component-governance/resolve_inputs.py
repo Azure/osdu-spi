@@ -158,7 +158,8 @@ def main():
     settings = os.path.join(root, ".mvn", "community-maven.settings.xml")
     if not os.path.isfile(settings):
         fail(".mvn/community-maven.settings.xml is missing")
-    maven_args = f"--settings={settings} -P {','.join(profiles)} -pl {module} -am"
+    # Empty reads as anonymous; unset, the settings' Job-Token header is sent unexpanded and gets a 401.
+    maven_args = f"--settings={settings} -Denv.CI_JOB_TOKEN= -P {','.join(profiles)} -pl {module} -am"
 
     owner, repo = env["BUILD_REPOSITORY_NAME"].lower().split("/", 1)
     image = cg.get("image") or repo
