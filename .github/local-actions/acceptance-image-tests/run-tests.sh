@@ -452,6 +452,11 @@ grep -q 'if \[ -d /src/.mvn \]' "$DOCKERFILE" || die "the select stage must tole
 grep -q 'if \[ -f /suite/.mvn/community-maven.settings.xml \]' "$DOCKERFILE" || die "settings must be optional at prewarm"
 ok "optional .mvn keeps the fallback live"
 
+note "registry reads stay anonymous when the settings carry a Job-Token header"
+grep -qF 'export CI_JOB_TOKEN="";' "$DOCKERFILE" || die "the prewarm must set an empty CI_JOB_TOKEN"
+grep -qF 'export CI_JOB_TOKEN="${CI_JOB_TOKEN:-}"' "${DOCKERFILE%/*}/acceptance-entrypoint.sh" || die "a run must default CI_JOB_TOKEN to empty"
+ok "prewarm and run default CI_JOB_TOKEN to empty"
+
 note "a suiteless fork skips before the push path demands a token"
 ACTION="$HERE/../../actions/acceptance-image/action.yml"
 suite_at="$(grep -n 'id: suite' "$ACTION" | head -1 | cut -d: -f1)"

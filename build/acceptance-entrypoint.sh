@@ -36,6 +36,8 @@ cd "/suite/$SUITE_DIR"
 [ "$#" -gt 0 ] || set -- verify
 echo "Running suite $SUITE_DIR: mvn $*" >&2
 if [ -f /suite/.mvn/community-maven.settings.xml ]; then
+  # Unset, the settings' Job-Token header is sent unexpanded and the registry answers 401.
+  export CI_JOB_TOKEN="${CI_JOB_TOKEN:-}"
   exec mvn -B --no-transfer-progress --settings /suite/.mvn/community-maven.settings.xml "$@"
 fi
 exec mvn -B --no-transfer-progress "$@"

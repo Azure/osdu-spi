@@ -33,7 +33,8 @@
 set -euo pipefail
 
 env_file="$RUNNER_TEMP/sandbox-build.env"
-: > "$env_file"
+# Empty, so registry reads are anonymous (see setup-maven).
+echo "CI_JOB_TOKEN=" > "$env_file"
 GITHUB_ENV="$env_file" bash "$(dirname "$0")/build-env.sh"
 
 safe_ref=$(printf '%s' "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9._' '-' | tr -s '-')

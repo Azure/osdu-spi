@@ -100,7 +100,10 @@ EOF
 # without the suite's environment is ignored, and its reports are removed so a suite verdict reads
 # only a real run. The filter goes through -Dtest/-Dit.test: plugins older than 3.0.0-M6 reject
 # one in an excludes file.
+# An empty CI_JOB_TOKEN keeps registry reads anonymous; unset, the settings' Job-Token header is
+# sent unexpanded and the registry answers 401.
 RUN set -eu; \
+    export CI_JOB_TOKEN=""; \
     export MAVEN_ARGS="--global-settings /usr/share/maven/conf/central-first.settings.xml"; \
     SETTINGS=""; \
     if [ -f /suite/.mvn/community-maven.settings.xml ]; then SETTINGS="--settings /suite/.mvn/community-maven.settings.xml"; fi; \

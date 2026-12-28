@@ -29,5 +29,7 @@ runs:
 
         echo "$MAVEN_HOME_DIR/bin" >> "$GITHUB_PATH"
         echo "M2_HOME=$MAVEN_HOME_DIR" >> "$GITHUB_ENV"
+        # Upstream settings send Job-Token: ${env.CI_JOB_TOKEN}. Unset, Maven sends that text and the registry answers 401.
+        echo "CI_JOB_TOKEN=" >> "$GITHUB_ENV"
         # From /: the launcher applies the nearest .mvn/jvm.config, and the workspace may be unreviewed.
         (cd / && "$MAVEN_HOME_DIR/bin/mvn" -v)
