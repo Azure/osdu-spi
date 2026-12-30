@@ -420,3 +420,6 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# Written by the docs build from doc/tests
+/doc/src/tests/

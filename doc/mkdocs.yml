@@ -117,6 +117,22 @@ nav:
       - Fleet Rollout: runbooks/fleet-rollout.md
       - Component Governance: runbooks/component-governance.md
       - Customer Fork Adoption: workflows/adoption.md
+  - Tests:
+      - Overview: tests/index.md
+      - dataset: tests/dataset.md
+      - entitlements: tests/entitlements.md
+      - file: tests/file.md
+      - indexer: tests/indexer.md
+      - indexer-queue: tests/indexer-queue.md
+      - legal: tests/legal.md
+      - notification: tests/notification.md
+      - partition: tests/partition.md
+      - register: tests/register.md
+      - schema: tests/schema.md
+      - search: tests/search.md
+      - secret: tests/secret.md
+      - storage: tests/storage.md
+      - workflow: tests/workflow.md
   - Decisions:
       - Index: adr/index.md
       - Learnings: adr/learnings.md
