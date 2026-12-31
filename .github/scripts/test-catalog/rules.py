@@ -44,7 +44,7 @@ WRONG_LIMIT = 20  # at most 1 checked record in this many may be wrong
 SAMPLE = 20
 CHECKED_BY = ("AI agent", "person")
 REFERENCE = "acceptance"
-SOFT = {"check", "record"}  # one check can have two names, and a match that failed has no record
+SOFT = {"check", "against", "record"}  # one check can be written two ways, and a match that failed has no record
 
 NAME = re.compile(r"[A-Za-z0-9_.$#-]{1,200}")
 CLASS = re.compile(r"(?=.{1,200}\Z)[A-Za-z0-9_.$#-]+(?: [A-Za-z0-9_.$#-]+)*")  # JUnit reports a class by its display name
@@ -60,9 +60,12 @@ BEHAVIOR = re.compile(r"\d{3}")
 ID_SHAPED = re.compile(r"(?i)[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}|\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{16,}\b")
 LONG_NUMBER = re.compile(r"\d{9,}")  # an account or subscription number in a name; test data in a sentence
 ADDRESS = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b|[\w.+-]+@[\w-]+\.\w+")
-HOST = re.compile(r"(?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|dev|app|cloud|azure|ms|local|internal)\b(?!\.\w*\()")
+# Endings that are also field names, such as id, are left out: data.id is a path in a response, not a host.
+HOST = re.compile(r"(?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|dev|app|cloud|azure|ms|local|internal|ai|gov|edu|mil|biz|xyz|corp|lan"
+                  r"|(?:co|com|net|org|gov|ac|edu)\.[a-z]{2}|uk|eu|de|fr|nl|ch|se|dk|fi|pl|cz|pt|ca|au|nz|jp|cn|kr|sg|br|mx|za|ru)\b(?!\.\w*\()")
 LINK = re.compile(r"(?i)[a-z][a-z0-9+.-]*://|\bwww\.|\]\(|\bmailto:|\bjavascript:")
-TOKEN = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}|\beyJ[A-Za-z0-9_-]{8,}")
+TOKEN = re.compile(r"(?i:\bbearer\s+[A-Za-z0-9._~+/=-]{8,}|\beyJ[A-Za-z0-9_-]{8,}|\b(?:AccountKey|SharedAccessKey|sig|client_secret|password)\s*=\s*\S{8,})"
+                   r"|(?<![A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|xox[a-z]-[\w-]{10,}|(?:AKIA|ASIA)[0-9A-Z]{16}|\w{3}[78]Q~[\w.~-]{20,})")
 
 
 def stamp(doc):
@@ -111,6 +114,12 @@ def checks_beyond(mine, theirs):
     return {x for x in a - b if len([y for y in b if same(x, y)]) != 1}
 
 
+def aimed_elsewhere(mine, theirs):
+    """The checks both records make, but against something else. A value the test sent is often a constant in it too."""
+    a, b = ({c["what"].lower(): "constant" if c["against"] == "request value" else c["against"] for c in r["checks"]} for r in (mine, theirs))
+    return {x for x in a.keys() & b.keys() if a[x] != b[x]}
+
+
 def mismatches(doc):
     """{covered test: what its record and its match's record differ in}."""
     held, out = records(doc), {}
@@ -136,6 +145,8 @@ def mismatches(doc):
                 extra = checks_beyond(test["record"], match["record"])
                 if extra - ({"content type"} if test["repeat"]["verdict"] != "covered" else set()):
                     differs.add("check")
+                if aimed_elsewhere(test["record"], match["record"]):
+                    differs.add("against")
                 if differs:
                     out[ref] = differs
     return out
@@ -398,6 +409,8 @@ class Checker:
             if r["twin"]:
                 self.name(r["twin"], f"{spot}.twin")
             self.one_of(r["verdict"], f"{spot}.verdict", VERDICTS)
+            if str(r["verdict"]).startswith("covered") and not r["twin"]:
+                self.bad(f"{spot}.twin", "called covered, but no test is named as its match")
             self.one_of(r["reason"], f"{spot}.reason", REASONS)
             for j, what in self.items(r["only_here"], f"{spot}.only_here"):
                 if what != "exact status":  # beside a match that accepts any 2xx

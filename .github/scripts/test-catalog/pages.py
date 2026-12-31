@@ -43,6 +43,7 @@ REFERENCE = "acceptance"
 VERDICTS = (("covered", "cov", "Covered"), ("covered but for content type", "cty", "Covered but for content type"),
             ("sends nothing", "nil", "Sends nothing"), ("keep", "kp", "Keep"))
 GRADES = {0: "proves nothing", 1: "status only", 2: "body or headers", 3: "state read back", None: "unread"}
+MARKS = {"same": "the same test in both suites", "part": "a matching test, with a difference", "only": "no match"}
 GROUPS = (
     ("nothing lost", "Nothing is lost", "Every test repeats an acceptance test or sends no request."),
     ("content type lost", "Only a content-type check is lost", "The same, except that a test also checks the response's content type."),
@@ -173,6 +174,14 @@ def call_line(call):
     return f'<li class="{"ut" if call["role"] == "under test" else "side"}">{role}{" &middot; ".join(parts)}</li>'
 
 
+def checks_cell(record):
+    """Every check, grouped by what it compares the response with."""
+    held = {}
+    for check in record["checks"]:
+        held.setdefault(check["against"], []).append(check["what"])
+    return "<br>".join(f'{e(", ".join(whats))} <span class="tc-dim">against {e(against)}</span>' for against, whats in held.items()) or "nothing"
+
+
 def facts_of(record):
     """The four facts a record gives, as table cells."""
     callers = list(dict.fromkeys(c["caller"] for c in under_test(record) or record["calls"]))
@@ -180,7 +189,7 @@ def facts_of(record):
         "Sentence": e(record["intent"]),
         "Caller": e(", ".join(callers) or "none"),
         "Calls": f'<ol>{"".join(map(call_line, record["calls"]))}</ol>' if record["calls"] else e(RUNS.get(record["runs"], "No request.")),
-        "Checks": e(", ".join(c["what"] for c in record["checks"]) or "nothing"),
+        "Checks": checks_cell(record),
     }
 
 
@@ -211,6 +220,9 @@ def test_block(suite, cls, test, partner, repeated_by):
         extra = rules.checks_beyond(record, partner[1]["record"]) - ({"content type"} if repeat["verdict"] != "covered" else set())
         if extra:
             notes.append(f'<b>Named differently in the two records&#58;</b> {e(", ".join(sorted(extra)))}')
+        aimed = rules.aimed_elsewhere(record, partner[1]["record"])
+        if aimed:
+            notes.append(f'<b>Compared with something else in the acceptance test&#58;</b> {e(", ".join(sorted(aimed)))}')
     if repeated_by:
         notes.append(f"<b>Repeated by&#58;</b> {e(', '.join(repeated_by))}")
     if record["weak"]:
@@ -289,7 +301,7 @@ def matrix_section(doc, sums):
                     spot.setdefault(ref[1], (test, call))
     marks = {**twins, **marks}
     index = {(s["name"], f'{c["name"]}.{t["name"]}'): t for s in doc["suites"] for c, t in tests_in(s)}
-    out = ['<p class="tc-key"><span><i class="same"></i>the same test in both suites</span><span><i class="part"></i>a matching test, with a difference</span><span><i class="only"></i>no match</span></p>',
+    out = ['<p class="tc-key">' + "".join(f'<span><i class="{c}"></i>{said}</span>' for c, said in MARKS.items()) + "</p>",
            '<p class="tc-nums">' + f'<span>{num("rows", sums["rows"])} rows</span><span>{num("documented", sums["documented"])} in the published contract</span>'
            + "".join(f'<span>{num("split " + k, sums["split"].get(k, 0))} {e(label)}</span>' for k, label in
                      [*((n, f"{n} stronger") for n in names), ("equal", "equal"), ("untested", "untested")] + ([("unread", "unread")] if sums["split"].get("unread") else [])) + "</p>"]
@@ -316,7 +328,8 @@ def matrix_section(doc, sums):
                         grade = 0
                     text = e(record["intent"]) if record else e(ref)
                     query = f'<span class="tc-mono">?{e(", ".join(call["query"]))}</span> &middot; ' if call and call["query"] else ""
-                    items += (f'<li><i class="{marks.get((name, ref), "only")}"></i><span title="{e(ref)}">{text} <span class="tc-g">S{"?" if grade is None else grade}</span>'
+                    mark = marks.get((name, ref), "only")
+                    items += (f'<li><i class="{mark}" role="img" aria-label="{MARKS[mark]}"></i><span title="{e(ref)}">{text} <span class="tc-g">S{"?" if grade is None else grade}</span>'
                               f'<small>{query}checks {e(checks_of(record)) if record else "unknown"}</small></span></li>')
                 top = f'<span class="tc-g" data-g="{e(row["id"])}|{e(name)}">S{"?" if cell["grade"] is None else cell["grade"]} {GRADES[cell["grade"]]}</span>' if cell else '<span class="tc-dim">untested</span>'
                 cells += f"<td>{top}{f'<ul>{items}</ul>' if items else ''}</td>"

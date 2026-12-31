@@ -131,7 +131,7 @@ def describe(path, old, new):
         lines += ["Verdicts that changed:", "", *moved, ""]
     differs = [f"- `{k}`: {', '.join(sorted(v))}" for k, v in rules.mismatches(new).items()]
     if differs:
-        lines += ["Called covered, but the two records do not name the same checks. Compare both tests in source:", "", *differs, ""]
+        lines += ["Called covered, but the two records do not describe the same checks. Compare both tests in source:", "", *differs, ""]
     return lines
 
 

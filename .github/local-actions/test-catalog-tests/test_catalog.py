@@ -181,6 +181,38 @@ class Rules(unittest.TestCase):
         self.assertEqual(self.says(lambda d: d["reading"].update(cli="2.8.0", model="sample-5.5-20260601")), [])
         self.assertEqual(self.says(lambda d: d["suites"][0].update(client_map_missing="0.27.0-20260601.123456-1")), [])
 
+    def test_hosts_and_credentials_in_text(self):
+        def text(value):
+            return self.says(lambda d: d["gaps"][0].update(text=f"Checks {value} first."))
+
+        # Put together here so that no credential scanner takes a sample for a real one.
+        secrets = ("ghp" + "_" + "a1B2" * 9, "github" + "_pat_" + "a1B2" * 9, "AKIA" + "ABCD2345" * 2, "glpat" + "-" + "a1B2" * 5, "AccountKey" + "=" + "a1B2" * 5, "abc" + "8Q~" + "a1B2" * 8)
+        for value in ("prod.example.co.uk", "osdu.example.de", "tenant.example.com.br", "api.example.ai", "node.corp", *secrets):
+            with self.subTest(value):
+                self.assertTrue(any("gaps[0].text" in p for p in text(value)), text(value))
+        for value in ("data.id", "data.count", "legalTagClient.get", "featureFlag.opa.enabled", "dataset--File.Generic", "1500.0", "SampleIT.runTests"):
+            with self.subTest(value):
+                self.assertEqual(text(value), [])
+
+    def test_covered_names_its_match(self):
+        for index in (0, 2):
+            self.assertTrue(any("no test is named" in p for p in self.says(lambda d: d["suites"][1]["classes"][index]["tests"][0]["repeat"].update(twin=""))))
+
+    def test_a_check_against_something_else_is_checked_and_shown(self):
+        def aim(doc, mine, theirs):
+            for held, against in ((doc["suites"][1], mine), (doc["suites"][0], theirs)):
+                held["classes"][0]["tests"][0]["record"]["checks"][1]["against"] = against
+            return sealed(doc)
+
+        ref = "integration TestGetItem.getItem"
+        doc = aim(reading(), "caller identity", "another response field")
+        self.assertEqual(rules.problems(doc, publishing=True), [])
+        self.assertEqual(rules.mismatches(doc), {ref: {"against"}})
+        page = Page(pages.fork_page("partition", doc, pages.tally(doc))).text
+        for said in ("field id against caller identity", "field id against another response field", "Compared with something else in the acceptance test: field id"):
+            self.assertIn(said, page)
+        self.assertEqual(rules.mismatches(aim(reading(), "constant", "request value")), {})
+
     def test_calls_are_compared_whole(self):
         def pair(mine, theirs):
             def change(doc):
@@ -252,6 +284,9 @@ class Pages(unittest.TestCase):
         self.assertEqual({k: over.counts[k] for k in ("all", "all covered", "all silent", "partition keep")}, {"all": "4", "all covered": "1", "all silent": "1", "partition keep": "1"})
         self.assertIn("2 classes, 2 tests", over.text)
         self.assertIn("1 of 14 forks has a reading", over.text)
+        page = (out / "partition.md").read_text(encoding="utf-8")
+        for mark, said in pages.MARKS.items():
+            self.assertIn(f'<li><i class="{mark}" role="img" aria-label="{said}"></i>', page)
 
     def test_a_bad_file_becomes_a_stub(self):
         good = rules.layout(reading())
