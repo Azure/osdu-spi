@@ -1,5 +1,33 @@
 # Changelog
 
+## [2.1.0](https://github.com/Azure/osdu-spi/compare/v2.0.0...v2.1.0) (2026-12-31)
+
+
+### ✨ Features
+
+* **docs:** Add a Tests tab built from fork test readings ([#319](https://github.com/Azure/osdu-spi/issues/319)) ([c84bd4c](https://github.com/Azure/osdu-spi/commit/c84bd4c4c1fa80b663151408f8a026281a6565f5))
+* **resolver:** Add role:&lt;ROLE&gt; binding sources ([#311](https://github.com/Azure/osdu-spi/issues/311)) ([6c968fc](https://github.com/Azure/osdu-spi/commit/6c968fc84dcff1ec88338ed51e340e2e71b7b805))
+
+
+### 🐛 Bug Fixes
+
+* **acceptance:** Ask Maven Central first in the prewarm ([#315](https://github.com/Azure/osdu-spi/issues/315)) ([831a536](https://github.com/Azure/osdu-spi/commit/831a536cfae6cf9599a40386579ded2c6545689f))
+* **build:** Let Maven use the cached ~/.m2 repository ([#317](https://github.com/Azure/osdu-spi/issues/317)) ([77e1a05](https://github.com/Azure/osdu-spi/commit/77e1a059ac7e9e433bc0d97409e54cfb040c0c65))
+* **build:** Read the community registry with an empty job token ([#318](https://github.com/Azure/osdu-spi/issues/318)) ([7a3166a](https://github.com/Azure/osdu-spi/commit/7a3166a0ec00e47c0a8b56f6914e791e6163fb8d))
+* **cascade:** Match release PRs by branch prefix and skip duplicate release PRs ([#313](https://github.com/Azure/osdu-spi/issues/313)) ([1abbfc6](https://github.com/Azure/osdu-spi/commit/1abbfc6a9ed6564c341f8eadcdc90418defea51a))
+
+
+### 📚 Documentation
+
+* **adr:** Define milestone major versions in ADR-046 ([18d6b2e](https://github.com/Azure/osdu-spi/commit/18d6b2e3d8badfd17fbb03f9409acbefbdc99b09))
+* **adr:** Improve ADR readability and prose structure ([#314](https://github.com/Azure/osdu-spi/issues/314)) ([dd100f6](https://github.com/Azure/osdu-spi/commit/dd100f64db467752a61c65f06ba40868f9638ca3))
+* **adr:** Take a shared major version at each milestone ([95cb082](https://github.com/Azure/osdu-spi/commit/95cb08264cf731af1c04d1b486a03be84efdc658))
+* **release:** Add 2.0.0 release notes ([17632de](https://github.com/Azure/osdu-spi/commit/17632dec5f4051b8485846181d365f67e508c123))
+* **release:** Add 2.0.0 release notes and index page ([b43a2c6](https://github.com/Azure/osdu-spi/commit/b43a2c608994dc2386da9868cf4c65b0e24315dc))
+* **release:** Clarify per-service versioning between milestones ([4067f99](https://github.com/Azure/osdu-spi/commit/4067f99d41dd2a0dcde2db6877f8fd1b891113b4))
+* **tests:** Add partition's test reading ([#320](https://github.com/Azure/osdu-spi/issues/320)) ([b724cc7](https://github.com/Azure/osdu-spi/commit/b724cc7cbc6c479a598bfa6e6a89df8c12607447))
+* **tests:** Lead the test pages with what could stop ([#321](https://github.com/Azure/osdu-spi/issues/321)) ([ab8ed25](https://github.com/Azure/osdu-spi/commit/ab8ed254bbe52b68d1975f9e76987a20901fa807))
+
 ## [2.0.0](https://github.com/Azure/osdu-spi/compare/v1.5.0...v2.0.0) (2026-12-01)
 
 
