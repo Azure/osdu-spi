@@ -131,12 +131,22 @@ def mismatches(doc):
                     "partition header": lambda c: c["partition"],
                 }
                 differs = {k for k, view in views.items() if {str(view(c)) for c in mine} != {str(view(c)) for c in theirs}}
+                if not differs and [[view(c) for view in views.values()] for c in mine] != [[view(c) for view in views.values()] for c in theirs]:
+                    differs = {"calls"}  # each field agrees over all the calls, but not call by call
                 extra = checks_beyond(test["record"], match["record"])
                 if extra - ({"content type"} if test["repeat"]["verdict"] != "covered" else set()):
                     differs.add("check")
                 if differs:
                     out[ref] = differs
     return out
+
+
+def group_of(tests):
+    """What a class loses, from its tests' verdicts. A test with no verdict, such as a failed one, keeps the class."""
+    held = {(t["repeat"] or {}).get("verdict") for t in tests}
+    if held <= {"covered", "sends nothing"}:
+        return "nothing lost"
+    return "content type lost" if held <= {"covered", "sends nothing", "covered but for content type"} else "keep"
 
 
 class Checker:
@@ -172,9 +182,13 @@ class Checker:
             return False
         return True
 
-    def name(self, value, where, pattern=NAME):
-        if self.match(value, where, pattern, "a name") and (ID_SHAPED.search(value) or LONG_NUMBER.search(value) or ADDRESS.search(value) or HOST.search(value)):
-            self.bad(where, "a name shaped like an id or an address")
+    def name(self, value, where, pattern=NAME, what="a name"):
+        if self.match(value, where, pattern, what):
+            self.private(value, where)
+
+    def private(self, value, where):
+        if any(p.search(value) for p in (ID_SHAPED, LONG_NUMBER, ADDRESS, HOST, TOKEN)):
+            self.bad(where, "shaped like an id, an address, a host name or a token")
 
     def number(self, value, where, kind=int):
         if isinstance(value, bool) or not isinstance(value, (int, float) if kind is float else int) or not 0 <= value < 1e9:
@@ -197,6 +211,7 @@ class Checker:
     def path(self, value, where):
         if not isinstance(value, str):
             return self.bad(where, "not a path")
+        self.private(value, where)
         rest = value
         if value.startswith("<"):
             found = OTHER_SERVICE.match(value)
@@ -212,8 +227,6 @@ class Checker:
                 return None
         if not rest.startswith("/") or not all(SEGMENT.fullmatch(s) for s in rest.split("/")) or len(rest) > 300:
             return self.bad(where, "not a path of words and names in braces")
-        if ID_SHAPED.search(rest) or LONG_NUMBER.search(rest) or ADDRESS.search(rest):
-            self.bad(where, "a path holding an id or an address")
         return None
 
     def row_id(self, value, where):
@@ -239,13 +252,13 @@ class Checker:
             return
         if doc["format"] != FORMAT:
             return self.bad("format", "a version this check does not know")
-        self.match(doc["service"], "service", SERVICE, "a service name")
+        self.name(doc["service"], "service", SERVICE, "a service name")
         r = doc["reading"]
         if self.keys(r, "reading", ("date", "cli", "reviewer", "model", "effort")):
             self.match(r["date"], "reading.date", DATE, "a date")
-            self.match(r["cli"], "reading.cli", VERSION, "a version")
+            self.name(r["cli"], "reading.cli", VERSION, "a version")
             for key in ("reviewer", "model", "effort"):
-                self.match(r[key], f"reading.{key}", MODEL, "a name")
+                self.name(r[key], f"reading.{key}", MODEL)
         known = {}
         for i, suite in self.items(doc["suites"], "suites"):
             self.suite(suite, f"suites[{i}]", known)
@@ -297,11 +310,32 @@ class Checker:
             for key in ("checked", "wrong", "wrong_verdicts"):
                 self.number(h[key], f"source_check.{key}")
         if not self.problems:
+            self.agrees(doc)
+        if not self.problems:
             for ref, differs in mismatches(doc).items():
                 if differs - SOFT:
                     self.bad(ref, f"called covered, but its record and its match's differ in {', '.join(sorted(differs - SOFT))}")
         if doc["stamp"] != stamp(doc):
             self.bad("stamp", "the file changed after the export")
+
+    def agrees(self, doc):
+        """What the file states twice has to agree, since the pages show one and the checks use the other."""
+        if len({s["name"] for s in doc["suites"]}) != len(doc["suites"]):
+            self.bad("suites", "a suite is listed twice")
+        for i, suite in enumerate(doc["suites"]):
+            if len({c["name"] for c in suite["classes"]}) != len(suite["classes"]):
+                self.bad(f"suites[{i}].classes", "a class is listed twice")
+            for j, cls in enumerate(suite["classes"]):
+                where, read = f"suites[{i}].classes[{j}]", {}
+                if cls["group"] != group_of(cls["tests"]) and (cls["group"] or any(t["repeat"] for t in cls["tests"])):
+                    self.bad(f"{where}.group", "not what its tests' verdicts add up to")
+                for k, test in enumerate(cls["tests"]):
+                    if test["repeat"] and test["repeat"]["verdict"] == "sends nothing" and (
+                            not test["record"] or test["record"]["runs"] == "yes" or any(c["role"] == "under test" for c in test["record"]["calls"])):
+                        self.bad(f"{where}.tests[{k}]", "called sends nothing, but its record does not say so")
+                    # A record is read from the method, so every case of the method that finished holds the same one.
+                    if test["record"] and read.setdefault(test["name"], (test["record"], test["repeat"])) != (test["record"], test["repeat"]):
+                        self.bad(f"{where}.tests[{k}]", "two cases of one test hold different records")
 
     def cited(self, tests, where, known):
         for j, test in self.items(tests, where):
@@ -312,7 +346,7 @@ class Checker:
         keys = ("name", "commit", "passed", "excluded", "client_map_missing", "unread", "classes")
         if not self.keys(suite, where, keys):
             return
-        self.match(suite["name"], f"{where}.name", SERVICE, "a suite name")
+        self.name(suite["name"], f"{where}.name", SERVICE, "a suite name")
         if suite["commit"]:
             self.match(suite["commit"], f"{where}.commit", COMMIT, "a commit")
         if not isinstance(suite["passed"], bool):
@@ -322,7 +356,7 @@ class Checker:
                 plain = name.replace("*", "") if key == "excluded" and isinstance(name, str) else name
                 self.name(plain, f"{where}.{key}[{j}]", CLASS)
         if suite["client_map_missing"]:
-            self.match(suite["client_map_missing"], f"{where}.client_map_missing", VERSION, "a version")
+            self.name(suite["client_map_missing"], f"{where}.client_map_missing", VERSION, "a version")
         held = known.setdefault(str(suite["name"]), set())
         for j, cls in self.items(suite["classes"], f"{where}.classes"):
             spot = f"{where}.classes[{j}]"
@@ -400,8 +434,8 @@ class Checker:
             for k, status in self.items(call["status"], f"{spot}.status"):
                 if not isinstance(status, int) or not 100 <= status <= 599:
                     self.bad(f"{spot}.status[{k}]", "not an HTTP status")
-            if not (isinstance(call["caller"], str) and (call["caller"] in CALLERS or ROLE_CALLER.fullmatch(call["caller"]))):
-                self.bad(f"{spot}.caller", "not on the fixed list")
+            if call["caller"] not in CALLERS:
+                self.name(call["caller"], f"{spot}.caller", ROLE_CALLER, "on the fixed list")
             if call["role"] == "under test":
                 self.one_of(call["partition"], f"{spot}.partition", PARTITION_HEADER)
             elif call["partition"] is not None:

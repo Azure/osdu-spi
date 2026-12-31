@@ -346,7 +346,7 @@ def tests_section(doc, sums):
                 partner = None
                 if test["repeat"] and test["repeat"]["twin"]:
                     other = reference.get(cls["twin"])
-                    match = next((t for t in other["tests"] if t["name"] == test["repeat"]["twin"]), None) if other else None
+                    match = max((t for t in other["tests"] if t["name"] == test["repeat"]["twin"]), key=lambda t: t["record"] is not None, default=None) if other else None
                     partner = (other, match) if match else None
                 again = repeated.get((cls["name"], test["name"]), []) if suite["name"] == REFERENCE else []
                 blocks += test_block(suite["name"], cls, test, partner, list(dict.fromkeys(again)))

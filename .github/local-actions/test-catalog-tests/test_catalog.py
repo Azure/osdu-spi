@@ -151,6 +151,86 @@ def run(script, *args):
     return subprocess.run([sys.executable, "-I", str(SCRIPTS / script), *map(str, args)], capture_output=True, text=True, env=env)
 
 
+class Rules(unittest.TestCase):
+    def says(self, change):
+        doc = reading(sealing=False)
+        change(doc)
+        return rules.problems({**doc, "stamp": rules.stamp(doc)})
+
+    def test_a_private_value_fits_no_field(self):
+        def test(doc):
+            return doc["suites"][1]["classes"][0]["tests"][0]
+
+        def calls(doc):
+            return test(doc)["record"]["calls"]
+
+        token, guid, bare = "eyJhbGciOiJIUzI1NiJ9.e30.c2lnbmF0dXJl", "123e4567-e89b-12d3-a456-426614174000", "123E4567E89B12D3A456426614174000"
+        changes = {
+            "test name, token": lambda d: test(d).update(name=token), "test name, id": lambda d: test(d).update(name=guid), "class name, host": lambda d: d["suites"][0]["classes"][1].update(name="prod.example.com"),
+            "path, token": lambda d: calls(d)[0].update(path=f"/items/{token}"), "path, host": lambda d: calls(d)[0].update(path="/prod.example.com/items"), "path, id": lambda d: calls(d)[0].update(path=f"/items/{guid}"),
+            "other service, id": lambda d: calls(d).append(call(path=f"<store> {{{guid}}}", role="setup", partition=None, grade=None)),
+            "other service's name, id": lambda d: calls(d).append(call(path=f"<a{guid}>", role="setup", partition=None, grade=None)),
+            "caller, id": lambda d: calls(d)[0].update(caller=f"role {bare}"), "caller, number": lambda d: calls(d)[0].update(caller="role 123456789012"),
+            "model, host": lambda d: d["reading"].update(model="tenant.internal"), "model, id": lambda d: d["reading"].update(model=guid), "reviewer, token": lambda d: d["reading"].update(reviewer=token),
+            "cli, id": lambda d: d["reading"].update(cli=guid), "client version, id": lambda d: d["suites"][0].update(client_map_missing=guid), "suite name, id": lambda d: d["suites"][0].update(name=f"a{guid}"),
+            "service, id": lambda d: d.update(service=f"a{guid}"),
+        }
+        for what, change in changes.items():
+            with self.subTest(what):
+                self.assertTrue(any("shaped like an id" in p for p in self.says(change)), self.says(change))
+        self.assertEqual(self.says(lambda d: d["reading"].update(cli="2.8.0", model="sample-5.5-20260601")), [])
+        self.assertEqual(self.says(lambda d: d["suites"][0].update(client_map_missing="0.27.0-20260601.123456-1")), [])
+
+    def test_calls_are_compared_whole(self):
+        def pair(mine, theirs):
+            def change(doc):
+                for held, calls in ((doc["suites"][1], mine), (doc["suites"][0], theirs)):
+                    held["classes"][0]["tests"][0]["record"]["calls"] = [call(v, p) for v, p in calls]
+            return self.says(change)
+
+        a, b = ("GET", "/a"), ("POST", "/b")
+        self.assertEqual(pair([a, b], [a, b]), [])
+        for mine, theirs in (([("GET", "/b"), ("POST", "/a")], [a, b]), ([a, a, b], [a, b]), ([b, a], [a, b])):
+            self.assertTrue(any("differ in calls" in p for p in pair(mine, theirs)), (mine, theirs))
+
+    def test_a_group_follows_from_its_verdicts(self):
+        def kinds(*verdicts):
+            return [case(f"t{i}", None, v) for i, v in enumerate(verdicts)]
+
+        self.assertEqual(rules.group_of(kinds("covered", "sends nothing")), "nothing lost")
+        self.assertEqual(rules.group_of(kinds("covered", "covered but for content type")), "content type lost")
+        self.assertEqual(rules.group_of(kinds("covered", "keep")), "keep")
+        self.assertEqual(rules.group_of(kinds("covered", None)), "keep")
+        failed = lambda d: d["suites"][1]["classes"][0]["tests"].append(case("broke", None, status="failed"))  # noqa: E731
+        for change in (failed, lambda d: d["suites"][1]["classes"][3].update(group="nothing lost"), lambda d: d["suites"][1]["classes"][0].update(group=None)):
+            self.assertTrue(any("verdicts add up to" in p for p in self.says(change)))
+        self.assertEqual(self.says(lambda d: d["suites"][1]["classes"].append(group("TestBroken", [case("broke", None, status="failed")], "keep"))), [])
+
+    def test_sends_nothing_needs_a_record_that_says_so(self):
+        for change in ({"runs": "yes"}, {"calls": [call()]}):
+            self.assertTrue(any("does not say so" in p for p in self.says(lambda d: d["suites"][1]["classes"][1]["tests"][0]["record"].update(change))), change)
+        self.assertTrue(any("does not say so" in p for p in self.says(lambda d: d["suites"][1]["classes"][1]["tests"][0].update(record=None))))
+
+    def test_the_cases_of_one_test_hold_one_record(self):
+        def cases(second, status="passed"):
+            def change(doc):
+                held = doc["suites"][0]["classes"][0]["tests"]
+                held[0]["case"] = 1
+                held.insert(0, case("getItem", second, status=status, number=0))
+            return change
+
+        self.assertEqual(self.says(cases(record("An item is returned.", [call(grade=2)], "status", "field id"))), [])
+        self.assertTrue(any("different records" in p for p in self.says(cases(record("Another.", [call(status=404)], "status")))))
+        self.assertEqual(self.says(cases(None, "failed")), [])
+        doc = reading()
+        cases(None, "failed")(doc)
+        self.assertEqual(pages.fork_page("partition", doc, pages.tally(doc)).count("<th>acceptance</th></tr><tr><th>Test</th>"), 3)
+
+    def test_nothing_is_listed_twice(self):
+        self.assertTrue(any("class is listed twice" in p for p in self.says(lambda d: d["suites"][0]["classes"].append(d["suites"][0]["classes"][0]))))
+        self.assertTrue(any("suite is listed twice" in p for p in self.says(lambda d: d["suites"].append(d["suites"][0]))))
+
+
 class Pages(unittest.TestCase):
     def test_counts_on_the_pages(self):
         readings = Path(tempfile.mkdtemp(dir=TMP))
@@ -303,7 +383,7 @@ class PullRequest(unittest.TestCase):
 
     def test_newer_reading_names_the_verdicts_that_moved(self):
         doc = reading()
-        doc["suites"][1]["classes"][0]["tests"][0]["repeat"]["verdict"] = "keep"
+        doc["suites"][1]["classes"][0]["tests"][0]["repeat"]["verdict"] = doc["suites"][1]["classes"][0]["group"] = "keep"
         self.put("doc/tests/partition.json", rules.layout(sealed(doc, date="2026-06-14")))
         said = self.passes()
         self.assertIn("2026-06-10 to 2026-06-14", said)
