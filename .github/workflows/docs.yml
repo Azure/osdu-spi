@@ -5,6 +5,8 @@ on:
     branches: ["main"]
     paths:
       - 'doc/src/**'
+      - 'doc/tests/**'
+      - '.github/scripts/test-catalog/**'
       - 'doc/mkdocs.yml'
       - '.github/workflows/docs.yml'
   workflow_dispatch:
@@ -33,6 +35,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install --require-hashes -r doc/requirements.txt
+      - name: Write the Tests pages
+        run: python -I .github/scripts/test-catalog/pages.py doc/tests doc/src/tests
       - run: |
           cd doc
           mkdocs gh-deploy --force --clean --verbose --strict

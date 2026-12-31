@@ -23,6 +23,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8  # v5.0.0
+        with:
+          fetch-depth: 2  # the readings check compares the merge commit with its first parent
 
       - name: Run harness
         run: bash .github/local-actions/upstream-filter-tests/run-tests.sh
@@ -56,6 +58,21 @@ jobs:
 
       - name: Run component governance harness
         run: bash .github/local-actions/component-governance-tests/run-tests.sh
+
+      - name: Run test catalog harness
+        run: bash .github/local-actions/test-catalog-tests/run-tests.sh
+
+      - name: Check test readings
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          # main's copy of the check, so a pull request cannot loosen the rules its own reading has to pass.
+          scripts=.github/scripts/test-catalog
+          from=HEAD^1
+          git cat-file -e "$from:$scripts/check.py" 2>/dev/null || from=HEAD
+          mkdir "$RUNNER_TEMP/catalog"
+          git archive "$from" "$scripts" | tar -x -C "$RUNNER_TEMP/catalog"
+          python3 -I "$RUNNER_TEMP/catalog/$scripts/check.py" --base HEAD^1
 
   validate:
     name: Validate Template

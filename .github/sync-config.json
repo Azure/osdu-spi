@@ -176,6 +176,10 @@
       {
         "path": ".github/scripts/fleet-release/",
         "reason": "Fleet release script, run only from the template"
+      },
+      {
+        "path": ".github/scripts/test-catalog/",
+        "reason": "Test catalog scripts, run only from the template"
       }
     ],
     "files": [

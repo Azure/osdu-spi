@@ -13,7 +13,8 @@ Documentation is written in Markdown under `doc/src/` and built with **MkDocs Ma
 
 - Configuration lives in `doc/mkdocs.yml` (site name, theme, navigation, Markdown extensions). Mermaid diagrams render through the `superfences` extension.
 - ADRs live in `doc/src/adr/` alongside `architecture/`, `workflows/`, and the home page. `doc/product/` holds product specifications outside the site.
-- The docs workflow runs on pushes to `main` that touch `doc/src/**`, `doc/mkdocs.yml`, or the workflow itself, and on manual dispatch.
+- The Tests pages are generated at build time. `.github/scripts/test-catalog/pages.py` writes them to `doc/src/tests/`, which is git-ignored, from the readings in `doc/tests/`. A fork whose reading is missing or refused gets a stub, so a bad reading never fails the build.
+- The docs workflow runs on pushes to `main` that touch `doc/src/**`, `doc/tests/**`, `.github/scripts/test-catalog/**`, `doc/mkdocs.yml`, or the workflow itself, and on manual dispatch.
 - The deploy job is gated on `vars.IS_TEMPLATE == 'true'`, so forks that inherit the workflow do not publish a copy of the template site.
 - Python dependencies are installed with `pip install --require-hashes -r doc/requirements.txt`; `doc/requirements.in` is the source and the hashed file is regenerated from it. The build runs `mkdocs gh-deploy --strict`, so a broken link or missing page fails the run.
 
