@@ -17,7 +17,6 @@
 
 import datetime
 import html.parser
-import json
 import os
 import re
 import shutil
@@ -131,7 +130,8 @@ class Page(html.parser.HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         held = dict(attrs)
-        self.tags.append((tag, tuple(sorted(held)), (held.get("href") or "").partition("/tree/")[0]))
+        if tag != "wbr":  # words() adds one wherever a name may break, so hostile text can add its own
+            self.tags.append((tag, tuple(sorted(held)), (held.get("href") or "").partition("/tree/")[0].partition("#")[0]))
         self.mark = held.get("data-n")
 
     def handle_data(self, data):
@@ -142,7 +142,7 @@ class Page(html.parser.HTMLParser):
 
 def write(readings):
     out, said = Path(tempfile.mkdtemp(dir=TMP)), []
-    states = pages.write_pages(readings, out, TODAY.isoformat(), lambda name, why: said.append((name, why)))
+    states = pages.write_pages(readings, out, lambda name, why: said.append((name, why)))
     return states, said, out
 
 
@@ -256,7 +256,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(self.says(cases(None, "failed")), [])
         doc = reading()
         cases(None, "failed")(doc)
-        self.assertEqual(pages.fork_page("partition", doc, pages.tally(doc)).count("<th>acceptance</th></tr><tr><th>Test</th>"), 3)
+        self.assertEqual(pages.fork_page("partition", doc, pages.tally(doc)).count("<th>Acceptance<small>"), 3)
 
     def test_nothing_is_listed_twice(self):
         self.assertTrue(any("class is listed twice" in p for p in self.says(lambda d: d["suites"][0]["classes"].append(d["suites"][0]["classes"][0]))))
@@ -272,21 +272,41 @@ class Pages(unittest.TestCase):
         states, _, out = write(readings)
         self.assertEqual({k for k, v in states.items() if v == "read"}, {"partition"})
         self.assertEqual(Page((out / "partition.md").read_text(encoding="utf-8")).counts, {
-            "checked": "25", "records": "29", "wrong": "0", "stoppable": "3",
+            "could stop classes": "3", "classes": "4", "group nothing lost classes": "2", "group content type lost classes": "1", "group keep classes": "1",
             "verdict covered": "1", "verdict covered but for content type": "1", "verdict sends nothing": "1", "verdict keep": "1",
-            "group nothing lost classes": "2", "group nothing lost tests": "2", "group content type lost classes": "1", "group content type lost tests": "1",
-            "group keep classes": "1", "group keep tests": "1", "findings": "1", "gaps": "1", "rows": "6", "documented": "5",
-            "split acceptance": "2", "split integration": "1", "split equal": "1", "split untested": "1", "split unread": "1",
-            "acceptance tests": "25", "acceptance passed": "25", "acceptance hollow": "0",
-            "integration tests": "5", "integration passed": "3", "integration empty": "1", "integration failed": "1", "integration hollow": "1",
+            "published": "5", "untested": "1",
+            "acceptance tests": "25", "acceptance passed": "25",
+            "integration tests": "5", "integration passed": "3", "integration empty": "1", "integration failed": "1",
         })
         over = Page((out / "index.md").read_text(encoding="utf-8"))
-        self.assertEqual({k: over.counts[k] for k in ("all", "all covered", "all silent", "partition keep")}, {"all": "4", "all covered": "1", "all silent": "1", "partition keep": "1"})
+        self.assertEqual(over.counts, {f"partition {v}": "1" for v in ("covered", "covered but for content type", "sends nothing", "keep")})
         self.assertIn("2 classes, 2 tests", over.text)
-        self.assertIn("1 of 14 forks has a reading", over.text)
-        page = (out / "partition.md").read_text(encoding="utf-8")
-        for mark, said in pages.MARKS.items():
-            self.assertIn(f'<li><i class="{mark}" role="img" aria-label="{said}"></i>', page)
+        self.assertIn("No results yet: dataset", over.text)
+
+    def test_a_test_to_keep_is_not_called_a_repeat(self):
+        doc = reading()
+        self.assertEqual(pages.fork_page("partition", doc, pages.tally(doc)).count("<b>Repeated by"), 2)
+        for cls in doc["suites"][1]["classes"]:
+            for test in filter(lambda t: t["repeat"], cls["tests"]):
+                test["repeat"]["verdict"] = "keep"
+        self.assertNotIn("Repeated by", pages.fork_page("partition", doc, pages.tally(doc)))
+
+    def test_idle_tests_share_a_row_only_with_the_same_label(self):
+        doc = reading()
+        held = doc["suites"][1]["classes"][1]["tests"]
+        for name, verdict in (("same", "sends nothing"), ("other", "keep")):
+            held.append({**held[0], "name": name, "repeat": {**held[0]["repeat"], "verdict": verdict}})
+        page = pages.fork_page("partition", doc, pages.tally(doc))
+        self.assertEqual(page.count('class="tc-test tc-flat"'), 2)
+        self.assertIn(f'{pages.words(held[0]["name"])}<br>same</span>', page)
+
+    def test_every_link_to_a_class_has_one_to_open(self):
+        doc = reading()
+        text = pages.fork_page("partition", doc, pages.tally(doc))
+        links, ids = re.findall(r'href="#([^"]+)"', text), re.findall(r' id="([^"]+)"', text)
+        self.assertGreater(len(links), 5)
+        self.assertEqual(set(links) - set(ids), set())
+        self.assertEqual(len(ids), len(set(ids)))
 
     def test_a_bad_file_becomes_a_stub(self):
         good = rules.layout(reading())
@@ -312,7 +332,6 @@ class Pages(unittest.TestCase):
         for fork in pages.FORKS:
             text = (out / f"{fork}.md").read_text(encoding="utf-8")
             self.assertIn(f'data-stub="{"missing" if fork == "workflow" else "refused"}"', text)
-            self.assertIn("15 Jun 2026", text)
 
     def test_the_script_exits_zero_and_escapes_its_warnings(self):
         readings = Path(tempfile.mkdtemp(dir=TMP))

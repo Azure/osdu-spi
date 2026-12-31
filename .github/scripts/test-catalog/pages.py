@@ -15,10 +15,10 @@
 
 """Write the Tests pages of the docs site from the readings in doc/tests/.
 
-  pages.py READINGS OUT [--date YYYY-MM-DD]
+  pages.py READINGS OUT
 
 Writes an overview and one page for each fork, 15 files in all, and always exits 0 once they are
-written. A fork whose reading is missing or refused gets a dated stub, and the reason is a warning.
+written. A fork whose reading is missing or refused gets a stub, and the reason is a warning.
 Standard library only.
 """
 
@@ -40,19 +40,18 @@ FORKS = (
 )
 PRIVATE_REPOS = {"dataset", "notification", "register", "secret"}
 REFERENCE = "acceptance"
-VERDICTS = (("covered", "cov", "Covered"), ("covered but for content type", "cty", "Covered but for content type"),
-            ("sends nothing", "nil", "Sends nothing"), ("keep", "kp", "Keep"))
-GRADES = {0: "proves nothing", 1: "status only", 2: "body or headers", 3: "state read back", None: "unread"}
-MARKS = {"same": "the same test in both suites", "part": "a matching test, with a difference", "only": "no match"}
-GROUPS = (
-    ("nothing lost", "Nothing is lost", "Every test repeats an acceptance test or sends no request."),
-    ("content type lost", "Only a content-type check is lost", "The same, except that a test also checks the response's content type."),
-    ("keep", "Keep", "At least one test checks something no acceptance test does."),
-)
+VERDICTS = (("covered", "cov", "covered", "An acceptance test sends the same request and checks at least as much."),
+            ("covered but for content type", "cty", "covered except content type", "The same, but only this test checks the response's content type."),
+            ("sends nothing", "nil", "sends nothing", "The test is empty or turned off."),
+            ("keep", "kp", "keep", "No acceptance test checks as much, or the two could not be compared."))
+STYLES, NAMES = {v: c for v, c, _, _ in VERDICTS}, {v: n for v, _, n, _ in VERDICTS}
+GRADES = {0: "checks nothing", 1: "status only", 2: "body or headers", 3: "state read back", None: "could not be read"}
 LOST = {
-    "nothing": "Nothing.", "content type": "The check of the response's content type.", "sends no request": "Nothing. It sends no request.",
-    "class unread": "Unknown. The class could not be read.", "no match": "Everything. No acceptance test sends this request.",
-    "different input": "The acceptance test sends different input.", "partition header": "The two tests differ on the data-partition-id header.", "own checks": "Checks made only here: ", "reads differ": "A check that one reading found only here.",
+    "nothing": "Nothing is lost.", "sends no request": "Nothing is lost. It sends no request.",
+    "content type": "The check of the response's content type is lost.",
+    "class unread": "Unknown. The class could not be read.", "no match": "All of it is lost. No acceptance test sends this request.",
+    "different input": "This input is no longer tested. The acceptance test sends something else.", "partition header": "This case is no longer tested. The acceptance test differs on the data-partition-id header.",
+    "own checks": "Checks made only here are lost: ", "reads differ": "A check may be lost. Two readings of this test disagreed on whether a check is made only here.",
 }
 RUNS = {"excluded": "The descriptor leaves it out.", "disabled": "It is disabled in source.", "setting off": "A setting turns it off.", "empty": "Its body is empty."}
 MAX_BYTES = 8 * 1024 * 1024
@@ -64,12 +63,12 @@ def e(value):
 
 
 def words(name):
-    """A class name that may break only between its words."""
-    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "<wbr>", e(name))
+    """A name that may break only between its words."""
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=_)(?=[A-Za-z0-9])|(?<=\.)(?=[A-Za-z])", "<wbr>", e(name))
 
 
 def plural(n, noun):
-    return f"{n} {noun}" if n == 1 else f"{n} {noun}{'es' if noun.endswith('s') else 's'}"
+    return f"{n} {noun}" if str(n) == "1" else f"{n} {noun}{'es' if noun.endswith('s') else 's'}"
 
 
 def day(text):
@@ -77,8 +76,13 @@ def day(text):
     return f"{d.day} {d:%b %Y}"
 
 
-def secs(value):
-    return "under 1" if value < 1 else f"{value:,.0f}"
+def anchor(suite, cls):
+    return "class-" + re.sub(r"[^A-Za-z0-9_-]", "-", f"{suite}-{cls}")
+
+
+def to_class(suite, cls):
+    """A class name that opens the class further down the page."""
+    return f'<a href="#{anchor(suite, cls)}">{words(cls)}</a>'
 
 
 def num(key, value):
@@ -137,22 +141,48 @@ def tally(doc):
 # --- pieces -----------------------------------------------------------------
 
 
-def key():
-    return '<p class="tc-key">' + "".join(f'<span><i class="{c}"></i>{e(v)}</span>' for v, c, _ in VERDICTS) + "</p>"
+def table(head, rows, kind=""):
+    """A table that looks like the site's own. A heading that starts with # is a column of numbers."""
+    cells = "".join(f'<th class="n">{h[1:]}</th>' if h.startswith("#") else f"<th>{h}</th>" for h in head)
+    return f'<div class="tc-scroll"><table class="tc-tbl{kind}"><thead><tr>{cells}</tr></thead><tbody>{rows}</tbody></table></div>'
+
+
+def legend():
+    rows = "".join(f'<tr><td class="tc-label"><i class="{c}"></i>{e(name.capitalize())}</td><td>{e(means)}</td></tr>' for _, c, name, means in VERDICTS)
+    return table(["Label", "Meaning"], rows)
+
+
+def key_line(counts):
+    """The bar's key: each label with its count, linked to what the labels mean."""
+    held = "".join(f'<span><i class="{STYLES[v]}"></i>{tallied({v: counts[v]}, "verdict ")}</span>' for v in STYLES if counts.get(v))
+    return f'<p class="tc-key">{held}<a href="../#what-the-labels-mean">What the labels mean</a></p>'
+
+
+def tallied(counts, key=None):
+    """The labels as a phrase, such as 5 covered, 3 send nothing, 22 to keep."""
+    said = {"covered": "covered", "covered but for content type": "covered except content type", "sends nothing": "send nothing", "keep": "to keep"}
+    return ", ".join(f"{num(key + v, counts[v]) if key is not None else counts[v]} {'sends nothing' if v == 'sends nothing' and counts[v] == 1 else said[v]}" for v in STYLES if counts.get(v))
 
 
 def bar(name, counts, top):
-    said = ", ".join(f"{counts.get(v, 0)} {v}" for v, _, _ in VERDICTS)
-    parts = "".join(f'<i class="{c}" style="width:{100 * counts[v] / top:.2f}%" title="{counts[v]} {e(v)}"></i>' for v, c, _ in VERDICTS if counts.get(v))
-    return f'<div class="tc-bar" role="img" aria-label="{e(name)}&#58; {e(said)}">{parts}</div>'
+    parts = "".join(f'<i class="{c}" style="width:{100 * counts[v] / top:.2f}%" title="{counts[v]} {e(n)}"></i>' for v, c, n, _ in VERDICTS if counts.get(v))
+    return f'<div class="tc-bar" role="img" aria-label="{e(name)}&#58; {e(tallied(counts))}">{parts}</div>'
+
+
+def named(whats, most=None):
+    """Checks as text. The names of headers and of fields share one word, and past `most` they are only counted."""
+    out = [w for w in whats if not w.startswith(("header ", "field "))]
+    for kind in ("header ", "field "):
+        held = [w.removeprefix(kind) for w in whats if w.startswith(kind)]
+        if len(held) == 1:
+            out.append(kind + held[0])
+        elif held:
+            out.append(f"{len(held)} {kind.strip()}s" if most and len(held) > most else f"{kind.strip()}s " + ", ".join(held))
+    return ", ".join(out)
 
 
 def checks_of(record):
-    whats = [c["what"] for c in record["checks"]]
-    headers = [w for w in whats if w.startswith("header ")]
-    if len(headers) > 3:
-        whats = [w for w in whats if w not in headers] + [f"{len(headers)} headers"]
-    return ", ".join(whats) or "nothing"
+    return named([c["what"] for c in record["checks"]], 3) or "nothing"
 
 
 def under_test(record):
@@ -161,7 +191,7 @@ def under_test(record):
 
 def call_line(call):
     names = list(call["query"])
-    parts = [f'<code>{e(call["verb"])} {e(call["path"])}{" ?" + e(", ".join(names)) if names else ""}</code>']
+    parts = [f'<code>{e(call["verb"])} {e(call["path"]).replace("/", "/<wbr>")}{" ?" + e(", ".join(names)) if names else ""}</code>']
     parts[0] += (" &rarr; " + (" or ".join(map(str, call["status"])) if call["status"] else "status not checked"))
     if call["body"]:
         parts.append("body&#58; " + e(", ".join(call["body"])))
@@ -175,142 +205,172 @@ def call_line(call):
 
 
 def checks_cell(record):
-    """Every check, grouped by what it compares the response with."""
+    """Every check, grouped by what it compares the response with. A constant is the usual case and goes unsaid."""
     held = {}
     for check in record["checks"]:
         held.setdefault(check["against"], []).append(check["what"])
-    return "<br>".join(f'{e(", ".join(whats))} <span class="tc-dim">against {e(against)}</span>' for against, whats in held.items()) or "nothing"
+    return "<br>".join(e(named(whats)) + ("" if against == "constant" else f' <span class="tc-dim">against {e(against)}</span>') for against, whats in held.items()) or "nothing"
 
 
 def facts_of(record):
-    """The four facts a record gives, as table cells."""
+    """The facts a record gives, as table cells."""
     callers = list(dict.fromkeys(c["caller"] for c in under_test(record) or record["calls"]))
     return {
-        "Sentence": e(record["intent"]),
         "Caller": e(", ".join(callers) or "none"),
         "Calls": f'<ol>{"".join(map(call_line, record["calls"]))}</ol>' if record["calls"] else e(RUNS.get(record["runs"], "No request.")),
         "Checks": checks_cell(record),
     }
 
 
-def test_block(suite, cls, test, partner, repeated_by):
+def idle(test):
+    """A test with nothing to open: its record holds no call and no check."""
+    return bool(test["record"]) and not test["record"]["calls"] and not test["record"]["checks"] and test["status"] != "skipped"
+
+
+def alike_to(test, cls):
+    """The idle tests of a class that share this one's description and label, itself included."""
+    def key(t):
+        return t["record"]["intent"], (t["repeat"] or {}).get("verdict")
+
+    return [t for t in cls["tests"] if idle(t) and key(t) == key(test)] if idle(test) else [test]
+
+
+def test_block(suite, cls, test, partner, repeated_by, alike=()):
     record, repeat = test["record"], test["repeat"]
     chip = ""
     if repeat:
-        style = next(c for v, c, _ in VERDICTS if v == repeat["verdict"])
-        chip = f'<span class="tc-chip"><i class="{style}"></i>{e(repeat["verdict"])}</span>'
+        chip = f'<span class="tc-chip"><i class="{STYLES[repeat["verdict"]]}"></i>{e(NAMES[repeat["verdict"]])}</span>'
     elif test["status"] != "passed":
         chip = f'<span class="tc-chip">{e(test["status"])}</span>'
     case = f" case {test['case']}" if test["case"] is not None else ""
-    title = e(record["intent"]) if record else {"failed": "Failed. Only its status is published.", "error": "Ended in an error. Only its status is published."}.get(test["status"], "Not read.")
-    head = f'<summary><span class="tc-t">{title}</span>{chip}<span class="tc-id">{e(test["name"])}{e(case)}</span></summary>'
+    title = e(record["intent"]) if record else {"failed": "Failed. Only its status is published.", "error": "Ended in an error. Only its status is published."}.get(test["status"], "Could not be read.")
+    head = f'<summary><span class="tc-t">{title}</span>{chip}<span class="tc-id">{words(test["name"])}{e(case)}{"".join("<br>" + words(n) for n in alike)}</span></summary>'
     if not record:
         return f'<details class="tc-test">{head}</details>'
-    mine = facts_of(record)
-    if partner and partner[1]["record"]:
-        theirs = facts_of(partner[1]["record"])
-        rows = f'<tr><th></th><th>{e(suite)}</th><th>{REFERENCE}</th></tr><tr><th>Test</th><td>{e(cls["name"])}<br>{e(test["name"])}</td><td>{e(partner[0]["name"])}<br>{e(partner[1]["name"])}</td></tr>'
-        rows += "".join(f"<tr><th>{k}</th><td>{mine[k]}</td><td>{theirs[k]}</td></tr>" for k in mine)
-    else:
-        rows = "".join(f"<tr><th>{k}</th><td>{v}</td></tr>" for k, v in mine.items() if k != "Sentence")
+    if idle(test):
+        return f'<div class="tc-test tc-flat">{head.replace("<summary>", "<div>").replace("</summary>", "</div>")}</div>'
+    mine, theirs = facts_of(record), partner[1]["record"] if partner else None
     notes = []
-    if repeat:
-        notes.append(f'<b>What is lost without it&#58;</b> {e(LOST[repeat["reason"]])}{e(", ".join(repeat["only_here"])) if repeat["reason"] == "own checks" else ""}')
-    if repeat and repeat["verdict"].startswith("covered") and partner and partner[1]["record"]:
-        extra = rules.checks_beyond(record, partner[1]["record"]) - ({"content type"} if repeat["verdict"] != "covered" else set())
-        if extra:
-            notes.append(f'<b>Named differently in the two records&#58;</b> {e(", ".join(sorted(extra)))}')
-        aimed = rules.aimed_elsewhere(record, partner[1]["record"])
-        if aimed:
-            notes.append(f'<b>Compared with something else in the acceptance test&#58;</b> {e(", ".join(sorted(aimed)))}')
-    if repeated_by:
-        notes.append(f"<b>Repeated by&#58;</b> {e(', '.join(repeated_by))}")
-    if record["weak"]:
-        notes.append(f'<b>Weaker than its name&#58;</b> {e(record["weak"])}')
-    if record["flags"]:
-        notes.append(f'<b>Flags&#58;</b> {e(", ".join(record["flags"]))}')
+    if repeat and repeat["verdict"] in ("keep", "covered but for content type"):
+        notes.append(f'<b>If this test stops&#58;</b> {e(LOST[repeat["reason"]])}{e(named(repeat["only_here"], 3)) + "." if repeat["reason"] == "own checks" else ""}')
     if test["status"] == "skipped":
         notes.append("<b>Skipped</b> in this run.")
-    return f'<details class="tc-test">{head}<div class="tc-scroll"><table class="tc-pair">{rows}</table></div>{"".join(f"<p>{n}</p>" for n in notes)}</details>'
+    if theirs:
+        other = facts_of(theirs)
+        rows = (f'<tr class="tc-head"><th></th><th>{e(suite.capitalize())}</th><th>{REFERENCE.capitalize()}<small>{to_class(REFERENCE, partner[0]["name"])}<br>{words(partner[1]["name"])}</small></th></tr>')
+        rows += "".join(f"<tr><th>{k}</th><td>{mine[k]}</td><td>{other[k]}</td></tr>" for k in mine if k != "Caller" or mine[k] != other[k])
+    else:
+        rows = "".join(f"<tr><th>{k}</th><td>{v}</td></tr>" for k, v in mine.items())
+    after = []
+    if theirs and repeat["verdict"].startswith("covered"):
+        extra = rules.checks_beyond(record, theirs) - ({"content type"} if repeat["verdict"] != "covered" else set())
+        if extra:
+            after.append(f'<b>Named differently in the two tests&#58;</b> {e(", ".join(sorted(extra)))}')
+        aimed = rules.aimed_elsewhere(record, theirs)
+        if aimed:
+            after.append(f'<b>Compared with something else in the acceptance test&#58;</b> {e(", ".join(sorted(aimed)))}')
+    if repeated_by:
+        after.append(f"<b>Repeated by&#58;</b> {', '.join(map(words, repeated_by))}")
+    if record["weak"]:
+        after.append(f'<b>Weaker than its name&#58;</b> {e(record["weak"])}')
+    if record["flags"]:
+        after.append(f'<b>Watch for&#58;</b> {e(", ".join(record["flags"]))}')
+    return (f'<details class="tc-test">{head}{"".join(f"<p>{n}</p>" for n in notes)}<div class="tc-scroll"><table class="tc-pair{" tc-two" if theirs else ""}">{rows}</table></div>'
+            f'{"".join(f"<p>{n}</p>" for n in after)}</details>')
 
 
 # --- one fork's page --------------------------------------------------------
 
 
+def comparable(doc):
+    held = [s["name"] for s in doc["suites"]]
+    return REFERENCE in held and len(held) > 1
+
+
+def lead(doc, sums):
+    """The page's answer in one or two sentences."""
+    if not comparable(doc):
+        return "This fork has one suite, so there is nothing to compare."
+    groups = sums["groups"]
+    total, free, near = sum(g["classes"] for g in groups.values()), groups.get("nothing lost"), groups.get("content type lost")
+    could = [g for g in (free, near) if g]
+    if not could:
+        return f'<b>None of the {total} integration classes could stop.</b> Each has at least one test to keep.'
+    count = sum(g["classes"] for g in could)
+    if free and near:
+        cost = f'{num("group nothing lost classes", free["classes"])} would lose nothing, and {num("group content type lost classes", near["classes"])} would lose only a content-type check.'
+    else:
+        cost = "Nothing would be lost." if free else "Only a content-type check would be lost."
+    return f'<b>{num("could stop classes", count)} of {num("classes", total)} integration classes could stop.</b> {cost}'
+
+
 def stop_section(doc, sums):
+    if not comparable(doc):
+        return ""
     others = [s for s in doc["suites"] if s["name"] != REFERENCE]
-    if not others or not any(s["name"] == REFERENCE for s in doc["suites"]):
-        return '<p>This reading holds one suite, so there is nothing to compare.</p>'
-    total = sum(sums["verdicts"].values())
-    out = [key(), bar(doc["service"], sums["verdicts"], max(total, 1)),
-           '<p class="tc-nums">' + "".join(f'<span>{num("verdict " + v, sums["verdicts"].get(v, 0))} {e(v)}</span>' for v, _, _ in VERDICTS) + "</p>"]
-    for kind, title, meaning in GROUPS:
-        group = sums["groups"].get(kind)
-        if not group:
-            continue
-        rows = ""
-        for suite in others:
-            for cls in suite["classes"]:
-                if cls["group"] != kind:
-                    continue
-                held = Counter({t["name"]: t["repeat"]["verdict"] for t in cls["tests"] if t["repeat"]}.values())
-                name = words(cls["name"]) + (f"<small>{e(suite['name'])}</small>" if len(others) > 1 else "")
-                rows += (f'<tr><td class="tc-mono">{name}</td><td class="tc-mono">{words(cls["twin"]) or "none"}</td><td class="n">{sum(held.values())}</td>'
-                         + "".join(f'<td class="n">{held.get(v, 0)}</td>' for v, _, _ in VERDICTS) + f'<td class="n">{secs(cls["seconds"])}</td></tr>')
-        counts = f'{num(f"group {kind} classes", group["classes"])} {"class" if group["classes"] == 1 else "classes"}, {num(f"group {kind} tests", group["tests"])} {"test" if group["tests"] == 1 else "tests"}, {secs(group["seconds"])} seconds'
-        out.append(f'<details class="tc-fold"{" open" if kind != "keep" else ""}><summary><b>{e(title)}</b> <span class="tc-dim">{counts}</span></summary><p>{e(meaning)}</p>'
-                   '<div class="tc-scroll"><table class="tc-tbl"><thead><tr><th>Class</th><th>Acceptance class</th><th class="n">Tests</th><th class="n">Covered</th><th class="n">But for content type</th><th class="n">Sends nothing</th><th class="n">Keep</th><th class="n">Seconds</th></tr></thead>'
-                   f"<tbody>{rows}</tbody></table></div></details>")
-    out.append('<p class="tc-note"><b>This is a proposal.</b> Read both tests in source before a class is excluded in the fork&#39;s service descriptor.</p>')
+
+    def label(suite, cls):
+        return to_class(suite["name"], cls["name"]) + (f" ({e(suite['name'])})" if len(others) > 1 else "")
+
+    # With one answer for every class, the sentence above the table has said it.
+    rows, mixed = "", len(sums["groups"].keys() - {"keep"}) > 1
+    for kind, lost in (("nothing lost", "Nothing"), ("content type lost", "A content-type check")):
+        for suite, cls in ((s, c) for s in others for c in s["classes"] if c["group"] == kind):
+            verdicts = {t["name"]: t["repeat"]["verdict"] for t in cls["tests"] if t["repeat"]}
+            by = "sends no request" if set(verdicts.values()) == {"sends nothing"} else f"repeats {to_class(REFERENCE, cls['twin'])}"
+            rows += f'<tr><td>{label(suite, cls)}<small>{by}</small></td>{f"<td>{lost}</td>" if mixed else ""}<td class="n">{len(verdicts)}</td><td class="n">{"under 1" if cls["seconds"] < 1 else format(cls["seconds"], ",.0f")}</td></tr>'
+    out = [table(["Class", *(["What is lost"] if mixed else []), "#Tests", "#Seconds"], rows)] if rows else []
+    out.append(f'<h3>All {sum(sums["verdicts"].values())} integration tests</h3>' + bar(doc["service"], sums["verdicts"], max(sum(sums["verdicts"].values()), 1)) + key_line(sums["verdicts"]))
+    kept = [(s, c, Counter({t["name"]: t["repeat"]["verdict"] for t in c["tests"] if t["repeat"]}.values())) for s in others for c in s["classes"] if c["group"] == "keep"]
+    if kept:
+        shown = [v for v in ("keep", "covered", "covered but for content type", "sends nothing") if v == "keep" or any(held[v] for _, _, held in kept)]
+        body = "".join(f'<tr><td>{label(s, c)}</td>' + "".join(f'<td class="n">{held[v]}</td>' for v in shown) + "</tr>" for s, c, held in kept)
+        out.append(f'<details class="tc-fold"><summary><b>{num("group keep classes", len(kept))} {"class" if len(kept) == 1 else "classes"} to keep</b></summary>'
+                   + table(["Class", *("#" + e(NAMES[v].capitalize()) for v in shown)], body) + "</details>")
     return "".join(out)
 
 
 def findings_section(doc):
-    out = []
-    for f in doc["findings"]:
-        tests = "".join(f"<li>{e(t)}</li>" for t in f["tests"])
-        out.append(f'<div class="tc-find"><p><b>{e(f["title"])}</b> <span class="tc-chip">{e(f["severity"])}</span>{f" <span class=tc-dim>{e(f["suite"])}</span>" if f["suite"] else ""}</p><p>{e(f["detail"])}</p>'
-                   + (f'<details class="tc-test"><summary><span class="tc-t">{plural(len(f["tests"]), "test")}</span></summary><ul class="tc-mono">{tests}</ul></details>' if tests else "") + "</div>")
-    if not out:
-        out.append("<p>The reading reports no test that is weaker than its name.</p>")
-    return f'<p class="tc-nums"><span>{num("findings", len(doc["findings"]))} {"finding" if len(doc["findings"]) == 1 else "findings"}</span></p>' + "".join(out)
+    out = ""
+    for f in sorted(doc["findings"], key=lambda f: rules.SEVERITIES.index(f["severity"]) if f["severity"] in rules.SEVERITIES else 9):
+        tests = "".join(f"<li>{words(t)}</li>" for t in f["tests"])
+        out += (f'<details class="tc-fold"><summary><b>{e(f["title"])}</b> <span class="tc-dim">{e(f["suite"] + ", " if f["suite"] else "")}{e(f["severity"])} severity</span></summary><p>{e(f["detail"])}</p>'
+                + (f'<ul class="tc-mono tc-dim">{tests}</ul>' if tests else "") + "</details>")
+    return out or "<p>None found.</p>"
 
 
 def gaps_section(doc):
-    if not doc["gaps"]:
-        return "<p>The reading reports nothing here.</p>"
-    items = "".join(f'<li>{e(g["text"])}' + (f'<br><span class="tc-dim tc-mono">{e(", ".join(g["rows"]))}</span>' if g["rows"] else "") + "</li>" for g in doc["gaps"])
-    return f'<p class="tc-nums"><span>{num("gaps", len(doc["gaps"]))} {"gap" if len(doc["gaps"]) == 1 else "gaps"}</span></p><ul class="tc-gaps">{items}</ul>'
+    return "<ul>" + "".join(f'<li>{e(g["text"])}</li>' for g in doc["gaps"]) + "</ul>" if doc["gaps"] else "<p>None found.</p>"
+
+
+def in_order(doc):
+    """The suites with the one that could stop first."""
+    return sorted(doc["suites"], key=lambda s: s["name"] == REFERENCE)
 
 
 def matrix_section(doc, sums):
-    names = [s["name"] for s in doc["suites"]]
-    marks, landed = {}, {}
-    twins = {}
+    names = [s["name"] for s in in_order(doc)]
+    landed = {}
     for suite in doc["suites"]:
         for cls, test in tests_in(suite):
-            repeat = test["repeat"]
-            ref = (suite["name"], f'{cls["name"]}.{test["name"]}')
-            if repeat and repeat["twin"]:
-                mark = "same" if repeat["verdict"] in ("covered",) else "part"
-                marks[ref] = mark
-                twins.setdefault((REFERENCE, f'{cls["twin"]}.{repeat["twin"]}'), mark)
+            ref = f'{cls["name"]}.{test["name"]}'
             for call in under_test(test["record"]) if test["record"] else []:
                 if len(call["status"]) == 1:
                     spot = landed.setdefault((f'{call["verb"]} {call["path"]} :: {call["status"][0]}', suite["name"]), {})
-                    spot.setdefault(ref[1], (test, call))
-    marks = {**twins, **marks}
+                    spot.setdefault(ref, (test, call))
     index = {(s["name"], f'{c["name"]}.{t["name"]}'): t for s in doc["suites"] for c, t in tests_in(s)}
-    out = ['<p class="tc-key">' + "".join(f'<span><i class="{c}"></i>{said}</span>' for c, said in MARKS.items()) + "</p>",
-           '<p class="tc-nums">' + f'<span>{num("rows", sums["rows"])} rows</span><span>{num("documented", sums["documented"])} in the published contract</span>'
-           + "".join(f'<span>{num("split " + k, sums["split"].get(k, 0))} {e(label)}</span>' for k, label in
-                     [*((n, f"{n} stronger") for n in names), ("equal", "equal"), ("untested", "untested")] + ([("unread", "unread")] if sums["split"].get("unread") else [])) + "</p>"]
-    operations = {}
+    published = [r for r in doc["rows"] if r["documented"]] or doc["rows"]
+    untested = sum(sums["category"][r["id"]] == "untested" for r in published)
+    of = f'{num("published", len(published))} {"published " if sums["documented"] else ""}{"response" if len(published) == 1 else "responses"}'
+    out = [f'<p>{num("untested", untested)} of {of} {"is" if untested == 1 else "are"} untested.</p>'] if untested else []
+    operations, folds = {}, {True: [], False: []}
     for row in doc["rows"]:
         operations.setdefault(row["id"].partition(" :: ")[0], []).append(row)
     for operation, rows in operations.items():
         held = Counter(sums["category"][r["id"]] for r in rows)
-        chips = "".join(f'<span class="tc-chip">{held[k]} {e(label)}</span>' for k, label in [*((n, f"{n} stronger") for n in names), ("equal", "equal"), ("unread", "unread"), ("untested", "untested")] if held.get(k))
+        loose = held.get("untested", 0)
+        chips = ", ".join(filter(None, (("untested" if loose == len(rows) else f"{loose} of {len(rows)} untested") if loose else "", f'{held["unread"]} could not be read' if held.get("unread") else "")))
+        listed = any(r["documented"] for r in rows)
         body = ""
         for row in rows:
             cells = ""
@@ -323,20 +383,21 @@ def matrix_section(doc, sums):
                 items = ""
                 for ref, (test, call) in found.items():
                     record = test["record"]
-                    grade = call["grade"] if call else cell["grade"]
-                    if test["status"] == "empty":
-                        grade = 0
-                    text = e(record["intent"]) if record else e(ref)
-                    query = f'<span class="tc-mono">?{e(", ".join(call["query"]))}</span> &middot; ' if call and call["query"] else ""
-                    mark = marks.get((name, ref), "only")
-                    items += (f'<li><i class="{mark}" role="img" aria-label="{MARKS[mark]}"></i><span title="{e(ref)}">{text} <span class="tc-g">S{"?" if grade is None else grade}</span>'
-                              f'<small>{query}checks {e(checks_of(record)) if record else "unknown"}</small></span></li>')
-                top = f'<span class="tc-g" data-g="{e(row["id"])}|{e(name)}">S{"?" if cell["grade"] is None else cell["grade"]} {GRADES[cell["grade"]]}</span>' if cell else '<span class="tc-dim">untested</span>'
+                    about = ["skipped in this run"] if test["status"] == "skipped" else []
+                    about += [f'?{", ".join(call["query"])}'] if call and call["query"] else []
+                    about += [f"checks {checks_of(record)}"] if record and cell and cell["grade"] != 1 else []
+                    items += f'<li title="{e(ref)}">{e(record["intent"]) if record else e(ref)}{f'<small>{" &middot; ".join(map(e, about))}</small>' if about else ""}</li>'
+                top = f'<b data-g="{e(row["id"])}|{e(name)}">{GRADES[cell["grade"]].capitalize()}</b>' if cell else '<span class="tc-dim">Untested</span>'
                 cells += f"<td>{top}{f'<ul>{items}</ul>' if items else ''}</td>"
-            added = "" if row["documented"] else '<small>not in the contract</small>'
+            added = "<small>not in the contract</small>" if listed and not row["documented"] else ""
             body += f'<tr><td class="tc-mono">{e(row["id"].partition(" :: ")[2])}{added}</td>{cells}</tr>'
-        out.append(f'<details class="tc-fold"><summary><code>{e(operation)}</code> <span class="tc-chips">{chips}</span></summary><div class="tc-scroll"><table class="tc-tbl tc-mx"><thead><tr><th>Response</th>'
-                   + "".join(f"<th>{e(n)}</th>" for n in names) + f"</tr></thead><tbody>{body}</tbody></table></div></details>")
+        folds[listed].append(f'<details class="tc-fold"><summary><code>{e(operation)}</code> <span class="tc-dim">{chips}</span></summary>'
+                             + table(["Response", *(e(n.capitalize()) for n in names)], body, " tc-mx") + "</details>")
+    out += folds[True]
+    if folds[True] and folds[False]:
+        out.append(f'<details class="tc-fold"><summary><b>{plural(len(folds[False]), "request")} not in the published contract</b></summary>{"".join(folds[False])}</details>')
+    else:
+        out += folds[False]
     return "".join(out)
 
 
@@ -345,25 +406,32 @@ def tests_section(doc, sums):
     repeated = {}
     for suite in doc["suites"]:
         for cls, test in tests_in(suite):
-            if test["repeat"] and test["repeat"]["twin"]:
+            if test["repeat"] and test["repeat"]["twin"] and test["repeat"]["verdict"] != "keep":
                 repeated.setdefault((cls["twin"], test["repeat"]["twin"]), []).append(f'{suite["name"]} {cls["name"]}.{test["name"]}')
-    out = []
-    for suite in doc["suites"]:
+    out, order_of = [], {v: i for i, v in enumerate(("keep", "covered but for content type", "covered", "sends nothing"))}
+    for suite in in_order(doc):
         held = sums["suites"][suite["name"]]
         order = [s for s in rules.STATUSES if held.get(s)]
         counts = f'{num(suite["name"] + " tests", sum(held.values()))} tests&#58; ' + ", ".join(f'{num(suite["name"] + " " + s, held[s])} {s}' for s in order)
-        out.append(f'<h3>{e(suite["name"])}</h3><p class="tc-nums"><span>{counts}</span><span>{num(suite["name"] + " hollow", sums["hollow"][suite["name"]])} pass and prove nothing</span></p>')
-        for cls in suite["classes"]:
+        silent = sums["hollow"][suite["name"]] - held.get("empty", 0)
+        left = f'<p class="tc-dim">Excluded in the service descriptor&#58; {e(", ".join(suite["excluded"]))}</p>' if suite["excluded"] else ""
+        out.append(f'<h3>{e(suite["name"].capitalize())}</h3><p>{counts}.' + (f' {num(suite["name"] + " hollow", silent)} passed but {"checks" if silent == 1 else "check"} nothing.' if silent else "") + "</p>" + left)
+        for cls in sorted(suite["classes"], key=lambda c: c["group"] == "keep"):
             blocks = ""
-            for test in cls["tests"]:
+            for test in sorted(cls["tests"], key=lambda t: order_of[t["repeat"]["verdict"]] if t["repeat"] else -1):
+                first, *others = alike_to(test, cls)
+                if test is not first:
+                    continue
                 partner = None
                 if test["repeat"] and test["repeat"]["twin"]:
                     other = reference.get(cls["twin"])
                     match = max((t for t in other["tests"] if t["name"] == test["repeat"]["twin"]), key=lambda t: t["record"] is not None, default=None) if other else None
                     partner = (other, match) if match else None
                 again = repeated.get((cls["name"], test["name"]), []) if suite["name"] == REFERENCE else []
-                blocks += test_block(suite["name"], cls, test, partner, list(dict.fromkeys(again)))
-            out.append(f'<details class="tc-fold"><summary><span class="tc-mono"><b>{e(cls["name"])}</b></span> <span class="tc-dim">{plural(len(cls["tests"]), "test")}, {secs(cls["seconds"])} seconds</span></summary>{blocks}</details>')
+                blocks += test_block(suite["name"], cls, test, partner, list(dict.fromkeys(again)), [t["name"] for t in others])
+            said = tallied(Counter({t["name"]: t["repeat"]["verdict"] for t in cls["tests"] if t["repeat"]}.values()))
+            out.append(f'<details class="tc-fold" id="{anchor(suite["name"], cls["name"])}"><summary><b>{words(cls["name"])}</b> '
+                       f'<span class="tc-dim">{said or plural(len(cls["tests"]), "test")}</span></summary>{blocks}</details>')
     return "".join(out)
 
 
@@ -378,8 +446,6 @@ def notes_of(doc):
             notes.append(f'The {name} suite uses client library {e(suite["client_map_missing"])}, which the tool has no map for. No test that calls it is counted as covered.')
         if suite["unread"]:
             notes.append(f'Could not be read in the {name} suite&#58; <span class="tc-mono">{e(", ".join(suite["unread"]))}</span>.')
-        if suite["excluded"]:
-            notes.append(f'The service descriptor leaves out of the {name} suite&#58; <span class="tc-mono">{e(", ".join(suite["excluded"]))}</span>.')
     return notes
 
 
@@ -395,98 +461,73 @@ def block(content):
 
 
 def fork_page(service, doc, sums):
-    reading, check = doc["reading"], doc["source_check"]
-    commits = list(dict.fromkeys(s["commit"] for s in doc["suites"] if s["commit"]))
+    reading = doc["reading"]
     shown = []
-    for commit in commits:
-        link = f"https://github.com/Azure/osdu-spi-{service}/tree/{e(commit)}"
-        shown.append(e(commit[:8]) if service in PRIVATE_REPOS else f'<a href="{link}"><code>{e(commit[:8])}</code></a>')
-    parts = [f'Read {day(reading["date"])} at commit {" and ".join(shown) or "unknown"} by {e(reading["model"])}']
-    top = f'<p class="tc-dim">{" &middot; ".join(parts)}. Calls come from reading the source, not from a request log.</p>'
-    who, stoppable = {"AI agent": "An AI agent", "person": "A person"}[check["by"]], len(rules.could_stop(doc))
-    top += (f'<p class="tc-dim">{who} compared {num("checked", check["checked"])} of {num("records", len(rules.records(doc)))} records with the source and found {num("wrong", check["wrong"])} wrong'
-            + (f', and checked the verdict of all {num("stoppable", stoppable)} tests in classes that could stop' if stoppable else "") + ". "
-            + f'A reading can be merged without a second person&#39;s approval. <a href="https://github.com/Azure/osdu-spi/commits/main/doc/tests/{service}.json">History of this reading</a>.</p>')
+    for commit in dict.fromkeys(s["commit"] for s in doc["suites"] if s["commit"]):
+        code = f"<code>{e(commit[:8])}</code>"
+        shown.append(code if service in PRIVATE_REPOS else f'<a href="https://github.com/Azure/osdu-spi-{service}/tree/{e(commit)}">{code}</a>')
+    top = f'<p>{lead(doc, sums)}</p><p class="tc-dim tc-when">{day(reading["date"])}{", commit " + " and ".join(shown) if shown else ""}</p>'
     notes = notes_of(doc)
     if notes:
         top += '<ul class="tc-warn">' + "".join(f"<li>{n}</li>" for n in notes) + "</ul>"
+    stop = stop_section(doc, sums)
     return (front(service) + STYLE + block(top)
-            + "## Which classes could stop\n\n" + block(stop_section(doc, sums))
-            + "## Findings\n\n" + block(findings_section(doc))
+            + ("## Which classes could stop\n\n" + block(stop) if stop else "")
+            + "## Weak tests\n\n" + block(findings_section(doc))
             + "## What no test checks\n\n" + block(gaps_section(doc))
-            + "## Contract matrix\n\n" + block(matrix_section(doc, sums))
+            + "## Responses each suite checks\n\n" + block(matrix_section(doc, sums))
             + "## All tests\n\n" + block(tests_section(doc, sums)))
 
 
-def stub_page(service, why, date):
-    text = {"missing": "This fork has no published reading.", "refused": "This fork&#39;s reading could not be used, so its results are not shown."}[why]
-    return front(service) + STYLE + block(f'<p data-stub="{why}">{text}</p><p class="tc-dim">Page written {day(date)}.</p>')
+def stub_page(service, why):
+    text = {"missing": "No results yet.", "refused": "The results for this fork could not be used."}[why]
+    return front(service) + STYLE + block(f'<p data-stub="{why}">{text}</p>')
 
 
-def overview(held, states, date):
-    top = max((sum(s["verdicts"].values()) for _, s in held.values()), default=1) or 1
-    rows, all_v = "", Counter()
-    for fork in FORKS:
-        link = f'<a href="{fork}/">{fork}</a>'
-        if fork not in held:
-            rows += f'<tr><td>{link}</td><td colspan="7" class="tc-dim">{"Its reading could not be used" if states[fork] == "refused" else "No reading"}</td></tr>'
-            continue
-        doc, sums = held[fork]
-        v = sums["verdicts"]
-        all_v.update(v)
-        stop = sums["groups"].get("nothing lost")
+def overview(held, states):
+    rows = ""
+    for fork, (doc, sums) in held.items():
+        v, free, near = sums["verdicts"], sums["groups"].get("nothing lost"), sums["groups"].get("content type lost")
         flags = "".join(f"<small>{t}</small>" for t in (
             "a suite did not pass" if not all(s["passed"] for s in doc["suites"]) else "", "client map missing" if any(s["client_map_missing"] for s in doc["suites"]) else "") if t)
-        cells = "".join(f'<td class="n">{num(fork + " " + k, v.get(k, 0))}</td>' for k, _, _ in VERDICTS)
-        rows += (f'<tr><td>{link}{flags}</td><td>{bar(fork, v, top)}</td>{cells}<td>{plural(stop["classes"], "class") + ", " + plural(stop["tests"], "test") if stop else "none"}</td><td>{day(doc["reading"]["date"])}</td></tr>')
-    total = sum(all_v.values())
-    lead = (f'<p>{len(held)} of {len(FORKS)} forks {"has" if len(held) == 1 else "have"} a reading. Of {num("all", total)} integration tests read, {num("all covered", all_v["covered"])} repeat an acceptance test completely and {num("all silent", all_v["sends nothing"])} send no request.</p>'
-            if held else f"<p>None of the {len(FORKS)} forks has a reading.</p>")
-    meaning = "".join(f'<tr><td><span class="tc-chip"><i class="{c}"></i>{e(v)}</span></td><td>{t}</td></tr>' for (v, c, _), t in zip(VERDICTS, (
-        "An acceptance test sends the same input, and this test checks nothing more.", "The same, except that this test also checks the response&#39;s content type.",
-        "The test sends no request. It is empty, or a setting or exclusion turns it off.", "Everything else, including any test the tool could not compare.")))
-    grades = "".join(f'<tr><td><span class="tc-g">S{g}</span></td><td>{t}</td></tr>' for g, t in ((0, "Nothing."), (1, "The status code."), (2, "The response&#39;s body or headers."), (3, "State read back after a write.")))
-    return (front("Tests") + STYLE
-            + block('<p>What each service fork&#39;s test suites prove, from its last published reading.</p>' + lead + key()
-                    + '<div class="tc-scroll"><table class="tc-tbl tc-ov"><thead><tr><th>Fork</th><th>Integration tests</th><th class="n">Covered</th><th class="n">But for content type</th><th class="n">Sends nothing</th><th class="n">Keep</th><th>Could stop, nothing lost</th><th>Read</th></tr></thead>'
-                    + f"<tbody>{rows}</tbody></table></div>")
-            + "## Verdicts\n\n" + block(f'<table class="tc-tbl"><tbody>{meaning}</tbody></table><p class="tc-note"><b>A covered verdict is a proposal.</b> Someone reads both tests in source before a class is stopped.</p>')
-            + "## Grades\n\n" + block(f'<p>What a test proves about one response in the service&#39;s contract.</p><table class="tc-tbl"><tbody>{grades}</tbody></table>')
-            + block(f'<p class="tc-dim">Page written {day(date)}.</p>'))
+        stop = f'{plural(free["classes"], "class")}, {plural(free["tests"], "test")}' if free else f'{plural(near["classes"], "class")}, {plural(near["tests"], "test")}' if near else "None"
+        stop += f'<small>{str(near["classes"]) + " more " if free else ""}would lose a content-type check</small>' if near else ""
+        rows += f'<tr><td><a href="{fork}/">{fork}</a>{flags}</td><td>{stop}</td><td>{bar(fork, v, max(sum(v.values()), 1))}<small>{tallied(v, fork + " ")}</small></td><td class="tc-date">{day(doc["reading"]["date"])}</td></tr>'
+    body = "<p>Integration test classes that each service fork could stop, because its acceptance tests already cover them.</p>"
+    if held:
+        body += table(["Fork", "Classes that could stop", "Integration tests", "Updated"], rows, " tc-ov")
+    for state, said in (("missing", "No results yet"), ("refused", "Results could not be used")):
+        names = [f for f in FORKS if states[f] == state]
+        if names:
+            body += f'<p data-state="{state}">{said}&#58; {", ".join(names)}.</p>'
+    return (front("Tests") + STYLE + block(body) + "## What the labels mean\n\n"
+            + block(legend() + '<p class="tc-dim">These labels are suggestions from an AI review. Compare the two tests before you stop a class.</p>'))
 
 
 STYLE = "<style>" + re.sub(r"\s*\n\s*", "", """
-.tc{--cov:#7b3fb0;--kp:#008c7a;--ln:#8a949e;--soft:var(--md-default-fg-color--lightest);--dim:var(--md-default-fg-color--light);font-size:.7rem;line-height:1.5}
-[data-md-color-scheme=slate] .tc{--cov:#a673e0;--kp:#00a888;--ln:#8f99a6}
-.md-typeset .tc p{margin:.5em 0}.md-typeset .tc h3{margin:1.4em 0 .3em}.tc-dim{color:var(--dim)}
-.md-typeset .tc small{display:block;font-size:.6rem;color:var(--dim);line-height:1.4;opacity:1}
-.tc-mono,.tc-id{font-family:var(--md-code-font-family);font-size:.62rem;overflow-wrap:anywhere}
-.tc-key,.tc-nums{display:flex;flex-wrap:wrap;gap:.2em 1.4em}.tc-key{font-size:.62rem;color:var(--dim)}
-.tc-key i,.tc-chip i,.tc-mx li>i{display:inline-block;width:.6rem;height:.6rem;border-radius:2px;margin-right:.35em;vertical-align:-1px;flex:none;box-sizing:border-box}
-.tc i.cov,.tc i.same{background:var(--cov)}.tc i.cty{background:color-mix(in srgb,var(--cov) 45%,transparent)}.tc i.kp{background:var(--kp)}
-.tc i.nil{background:repeating-linear-gradient(135deg,var(--ln) 0 1.5px,transparent 1.5px 5px);box-shadow:inset 0 0 0 1px var(--ln)}
-.tc i.part{border:2px solid var(--cov)}.tc i.only{border:1px solid var(--ln)}
-.tc-bar{display:flex;gap:2px;height:.7rem;min-width:6rem}.tc-bar i{display:block;border-radius:2px;min-width:2px}
-.tc-scroll{overflow-x:auto;margin:.5em 0}
-.md-typeset .tc table{display:table;width:100%;border-collapse:collapse;border:0;font-size:.64rem;margin:0}
-.md-typeset .tc th,.md-typeset .tc td{text-align:left;vertical-align:top;padding:.45em .7em;border:0;border-bottom:1px solid var(--soft);background:none;color:inherit;min-width:0}
-.md-typeset .tc th{font-weight:600;color:var(--dim)}.md-typeset .tc .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.md-typeset .tc thead .n{white-space:normal}.md-typeset .tc td b{font-weight:inherit}
-.md-typeset .tc .tc-tbl .tc-mono{overflow-wrap:break-word}.tc-ov td:nth-child(2){width:26%;min-width:7rem}.tc-ov td:first-child>a,.tc-ov td:last-child{white-space:nowrap}.md-typeset .tc-ov th,.md-typeset .tc-ov td{padding-left:.4em;padding-right:.4em}.tc-mx td:first-child{width:5.5rem}
-.md-typeset .tc-mx ul,.md-typeset .tc-pair ol,.md-typeset .tc-find ul{list-style:none;margin:.3em 0 0;padding:0}
-.md-typeset .tc-mx li,.md-typeset .tc-pair li,.md-typeset .tc-find li{margin:0 0 .5em}.tc-mx li{display:flex}.tc-mx li>i{margin-top:.2em}
-.tc-pair .side{color:var(--dim)}.tc-role{font-style:italic}.md-typeset .tc .tc-pair{table-layout:fixed}.md-typeset .tc-pair th:first-child{width:4.2rem;padding-left:0}.md-typeset .tc-pair td{overflow-wrap:anywhere}
-.md-typeset .tc code{border:0;box-shadow:none;font-size:.62rem;overflow-wrap:anywhere;background:none;padding:0}
-.tc-chip{display:inline-block;border:1px solid var(--soft);border-radius:1em;padding:0 .6em;font-size:.6rem;white-space:nowrap;color:var(--md-default-fg-color)}
-.tc-chips{display:inline-flex;flex-wrap:wrap;gap:.3em}.tc-g{font-family:var(--md-code-font-family);font-size:.6rem;color:var(--dim);white-space:nowrap}
-.md-typeset .tc details{border:0;border-top:1px solid var(--soft);border-radius:0;margin:0;padding:0;font-size:inherit;box-shadow:none;background:none;overflow:visible}
-.md-typeset .tc summary{background:none;border:0;margin:0;padding:.55em 1.8rem .55em 0;font-weight:400;min-height:0}
-.md-typeset .tc summary::before{display:none}.md-typeset .tc summary::after{top:.6em;right:.3rem}
-.md-typeset .tc details[open]{padding-bottom:.6em}.md-typeset .tc .tc-test{margin-left:.8rem}
-.tc-test summary{display:flex;flex-wrap:wrap;gap:.1em .8em;align-items:baseline}.tc-test .tc-t{flex:1 1 14rem}.tc-test .tc-id{flex-basis:100%;color:var(--dim)}
-@media(max-width:30rem){.md-typeset .tc-pair th,.md-typeset .tc-pair td{padding:.4em .3em}.md-typeset .tc-pair th:first-child{width:3.5rem}}
-.tc-find{border-top:1px solid var(--soft);padding:.3em 0}.md-typeset .tc-gaps li{margin-bottom:.4em}
-.md-typeset .tc .tc-warn{border-left:3px solid #c77700;margin:.8em 0;padding:.2em 0 .2em .9em;list-style:none}.md-typeset .tc .tc-warn li{margin:.2em 0}.tc-note{border-left:3px solid var(--soft);padding-left:.9em}
+.tc{--cov:#1976d2;--cty:#90caf9;--nil:#90a4ae;--kp:#dce3e8;--line:var(--md-default-fg-color--lightest);--dim:#5f6b76}
+[data-md-color-scheme=slate] .tc{--cov:#3b82f6;--cty:#93c5fd;--nil:#64748b;--kp:#3f4a5c;--dim:#a9b4c2}
+.tc-dim,.md-typeset .tc small{color:var(--dim)}.md-typeset .tc small{display:block;font-size:.92em;line-height:1.5;opacity:1}
+.md-typeset .tc h3{margin:1.8em 0 .6em}.md-typeset .tc .tc-mono,.tc-id{font-family:var(--md-code-font-family);font-size:.68rem;overflow-wrap:break-word}.md-typeset .tc .tc-mono small{font-size:1em}
+.tc-scroll{overflow-x:auto;margin:1em 0}
+.md-typeset .tc table{display:table;width:100%;margin:0;border-collapse:separate;border-spacing:0;border:1px solid var(--line);border-radius:4px;overflow:hidden;font-size:.68rem;line-height:1.55;background:none}
+.md-typeset .tc th,.md-typeset .tc td{min-width:0;padding:.75em 1em;border:0;border-top:1px solid var(--line);text-align:left;vertical-align:top;background:none}
+.md-typeset .tc thead th{border-top:0;background:var(--md-primary-fg-color);color:#fff;font-weight:600;white-space:normal}
+.md-typeset .tc .n{text-align:right;font-variant-numeric:tabular-nums}.md-typeset .tc td b,.md-typeset .tc b[data-n]{font-weight:inherit}.tc-date{white-space:nowrap}.md-typeset .tc .tc-when{margin-top:-.6em;font-size:.72rem}
+.md-typeset .tc .tc-label{white-space:nowrap}.tc i{display:inline-block;width:.75rem;height:.75rem;margin-right:.6em;border-radius:2px;vertical-align:-.12rem}
+.tc i.cov{background:var(--cov)}.tc i.cty{background:var(--cty)}.tc i.nil{background:var(--nil)}.tc i.kp{background:var(--kp)}
+.tc-bar{display:flex;height:.7rem;margin:.25rem 0 .35rem;border-radius:3px;overflow:hidden}.tc .tc-bar i{height:100%;margin:0;border-radius:0}.tc-bar i+i{border-left:1px solid var(--md-default-bg-color)}
+.tc-ov td:nth-child(3){width:42%}.tc-ov td:first-child{white-space:nowrap}.md-typeset .tc-mx td:first-child{width:5rem}.md-typeset .tc-mx td>b{font-weight:600}
+.md-typeset .tc details{margin:0;padding:0;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;background:none;font-size:inherit;overflow:visible}
+.md-typeset .tc details.tc-fold:last-child,.md-typeset .tc details.tc-fold:has(+h3){border-bottom:1px solid var(--line)}.md-typeset .tc details.tc-fold{font-size:.74rem;scroll-margin-top:5.5rem}
+.md-typeset .tc summary{margin:0;padding:.75em 2rem .75em 0;border:0;background:none;font-weight:400;min-height:0}.md-typeset .tc summary:hover{background:var(--md-code-bg-color)}
+.md-typeset .tc summary::before{display:none}.md-typeset .tc summary::after{top:.75em;right:.4rem}.md-typeset .tc details[open]{padding-bottom:.8em}.md-typeset .tc .tc-fold .tc-fold{margin-left:1rem}.md-typeset .tc th small{font-weight:400}
+.md-typeset .tc .tc-test{margin-left:1rem}.tc-test summary{display:flex;flex-wrap:wrap;gap:.1em 1.2em;align-items:baseline}.tc-t{flex:1 1 14rem}.tc-id{flex-basis:100%;color:var(--dim)}.tc-chip{color:var(--dim);white-space:nowrap}
+.md-typeset .tc code{padding:0;border:0;box-shadow:none;background:none;font-size:.68rem;overflow-wrap:break-word}
+.md-typeset .tc .tc-mx ul,.md-typeset .tc .tc-pair ol,.md-typeset .tc .tc-fold>ul{list-style:none;margin:.4em 0 0;padding:0}.md-typeset .tc .tc-mx li,.md-typeset .tc .tc-pair li,.md-typeset .tc .tc-fold>ul li{margin:0 0 .3em}.tc-key{display:flex;flex-wrap:wrap;gap:.2em 1.6em;font-size:.72rem}.tc-key a{margin-left:auto}
+.md-typeset .tc .tc-pair{table-layout:fixed}.md-typeset .tc .tc-pair th{color:var(--dim);font-weight:600}.md-typeset .tc .tc-pair .tc-head th{color:inherit}.md-typeset .tc .tc-pair tr:first-child>*{border-top:0}.md-typeset .tc .tc-pair th:first-child{width:4.6rem}.md-typeset .tc .tc-pair td{overflow-wrap:break-word}.tc-pair .side{color:var(--dim)}.tc-role{font-style:italic}
+.md-typeset .tc details.tc-fold>p{margin:.2em 0 .6em}.md-typeset .tc .tc-flat{border-top:1px solid var(--line);padding:.75em 2rem .75em 0}.tc-flat>div{display:flex;flex-wrap:wrap;gap:.1em 1.2em;align-items:baseline}.md-typeset .tc .tc-warn{margin:1em 0;padding:.6em 1em;border-left:4px solid #f57c00;list-style:none}.md-typeset .tc .tc-warn li{margin:.2em 0}
+@media(max-width:30rem){.md-typeset .tc .tc-label,.tc-date{white-space:normal}.tc-key a{margin:0}.md-typeset .tc th,.md-typeset .tc td{padding:.6em .55em}.md-typeset .tc .tc-pair th:first-child{width:3.6rem}.md-typeset .tc .tc-two tr{display:grid;grid-template-columns:1fr 1fr}.md-typeset .tc .tc-two tr>*{min-width:0}.md-typeset .tc .tc-two th:first-child{grid-column:1/3;width:auto;padding-bottom:0}.md-typeset .tc .tc-two .tc-head th:first-child{display:none}.md-typeset .tc .tc-two td{border-top:0}.md-typeset .tc .tc-test{margin-left:.4rem}}
 """.strip()) + "</style>\n\n"
 
 
@@ -511,7 +552,7 @@ def load(path, fork):
     return (None, "; ".join(found[:3]) + (f"; {len(found) - 3} more" if len(found) > 3 else "")) if found else (doc, None)
 
 
-def write_pages(readings, out, date, warn):
+def write_pages(readings, out, warn):
     held, states, pages = {}, {}, {}
     for fork in FORKS:
         doc, why = load(readings / f"{fork}.json", fork)
@@ -524,14 +565,14 @@ def write_pages(readings, out, date, warn):
             except Exception as exc:  # noqa: BLE001
                 states[fork], why = "refused", f"could not be drawn ({type(exc).__name__})"
         if fork not in held:
-            pages[fork] = stub_page(fork, states[fork], date)
+            pages[fork] = stub_page(fork, states[fork])
             if why:
                 warn(f"{fork}.json", why)
     # One line for all of them: a run shows ten annotations at most, and a refused file must be among them.
     missing = [f for f in FORKS if states[f] == "missing"]
     if missing:
         warn("", f"no reading for {', '.join(missing)}")
-    pages["index"] = overview(held, states, date)
+    pages["index"] = overview(held, states)
     for path in sorted(readings.glob("*")) if readings.is_dir() else []:
         if path.stem not in FORKS or path.suffix != ".json":
             warn(path.name, "not a fork's reading, so it was ignored")
@@ -545,10 +586,9 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("readings", type=Path)
     p.add_argument("out", type=Path)
-    p.add_argument("--date", default=datetime.date.today().isoformat())
     args = p.parse_args(argv)
     # A file name is the one thing here a pull request picks freely.
-    states = write_pages(args.readings, args.out, args.date, lambda name, why: print(f"::warning::doc/tests/{re.sub(r'[^A-Za-z0-9_.-]', '?', name)}: {why}"))
+    states = write_pages(args.readings, args.out, lambda name, why: print(f"::warning::doc/tests/{re.sub(r'[^A-Za-z0-9_.-]', '?', name)}: {why}"))
     print(f"Wrote {len(states) + 1} pages: {sum(s == 'read' for s in states.values())} with a reading, {sum(s != 'read' for s in states.values())} stubs.")
     return 0
 

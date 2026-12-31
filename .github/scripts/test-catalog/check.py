@@ -185,7 +185,7 @@ def check(repo, base, head, today):
         source.mkdir()
         for path, doc in good.items():
             (source / Path(path).name).write_text(rules.layout(doc), encoding="utf-8")
-        states = pages.write_pages(source, Path(tmp) / "out", today.isoformat(), lambda name, why: None)
+        states = pages.write_pages(source, Path(tmp) / "out", lambda name, why: None)
         for path in good:
             if states[names[path]] != "read":
                 bad(path, "its page could not be written")
