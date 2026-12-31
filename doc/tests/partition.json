@@ -1,0 +1,3132 @@
+{
+ "format": 1,
+ "service": "partition",
+ "reading": {
+  "date": "2026-12-30",
+  "cli": "0.0.0+source",
+  "reviewer": "copilot",
+  "model": "claude-opus-5.5",
+  "effort": "medium"
+ },
+ "suites": [
+  {
+   "name": "acceptance",
+   "commit": "0c5cb54695383194c5c54133bc65704cfcd79efc",
+   "passed": true,
+   "excluded": [],
+   "client_map_missing": "",
+   "unread": [],
+   "classes": [
+    {
+     "name": "GetInfoApiTest",
+     "seconds": 2.739,
+     "twin": "",
+     "group": null,
+     "tests": [
+      {
+       "name": "should_returnInfoWithTrailingSlash",
+       "case": null,
+       "status": "passed",
+       "seconds": 1.531,
+       "record": {
+        "runs": "yes",
+        "intent": "GET /info/ with a trailing slash returns 200 JSON with non-null version info fields and no featureFlagStates.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/info",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 2
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         },
+         {
+          "what": "content type",
+          "against": "constant"
+         },
+         {
+          "what": "field groupId",
+          "against": "constant"
+         },
+         {
+          "what": "field artifactId",
+          "against": "constant"
+         },
+         {
+          "what": "field version",
+          "against": "constant"
+         },
+         {
+          "what": "field buildTime",
+          "against": "constant"
+         },
+         {
+          "what": "field branch",
+          "against": "constant"
+         },
+         {
+          "what": "field commitMessage",
+          "against": "constant"
+         },
+         {
+          "what": "field commitId",
+          "against": "constant"
+         },
+         {
+          "what": "absence featureFlagStates",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": null
+      },
+      {
+       "name": "should_returnInfo",
+       "case": null,
+       "status": "passed",
+       "seconds": 1.208,
+       "record": {
+        "runs": "yes",
+        "intent": "GET /info returns 200 JSON with non-null groupId, artifactId, version, buildTime, branch, commitMessage and commitId, and no featureFlagStates.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/info",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 2
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         },
+         {
+          "what": "content type",
+          "against": "constant"
+         },
+         {
+          "what": "field groupId",
+          "against": "constant"
+         },
+         {
+          "what": "field artifactId",
+          "against": "constant"
+         },
+         {
+          "what": "field version",
+          "against": "constant"
+         },
+         {
+          "what": "field buildTime",
+          "against": "constant"
+         },
+         {
+          "what": "field branch",
+          "against": "constant"
+         },
+         {
+          "what": "field commitMessage",
+          "against": "constant"
+         },
+         {
+          "what": "field commitId",
+          "against": "constant"
+         },
+         {
+          "what": "absence featureFlagStates",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": null
+      },
+      {
+       "name": "should_returnExpectedRevision",
+       "case": null,
+       "status": "skipped",
+       "seconds": 0.0,
+       "record": {
+        "runs": "yes",
+        "intent": "GET /info returns 200 JSON whose branch and commitId equal the expected values configured for the deployment.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/info",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 2
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         },
+         {
+          "what": "content type",
+          "against": "constant"
+         },
+         {
+          "what": "field branch",
+          "against": "constant"
+         },
+         {
+          "what": "field commitId",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": null
+      }
+     ]
+    },
+    {
+     "name": "GetPartitionByIdApiTest",
+     "seconds": 4.107,
+     "twin": "",
+     "group": null,
+     "tests": [
+      {
+       "name": "read_not_existing_partition",
+       "case": null,
+       "status": "passed",
+       "seconds": 1.399,
+       "record": {
+        "runs": "yes",
+        "intent": "Reading a partition id that does not exist fails with status 404.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           404
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": null
+      },
+      {
+       "name": "read_partition",
+       "case": null,
+       "status": "passed",
+       "seconds": 1.224,
+       "record": {
+        "runs": "yes",
+        "intent": "Reading the configured data partition by id returns 200 with a response body.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": null
+      },
+      {
+       "name": "should_return400_when_makingHttpRequestWithoutValidUrl",
+       "case": null,
+       "status": "passed",
+       "seconds": 1.484,
+       "record": {
+        "runs": "yes",
+        "intent": "A GET to the partition path with a doubled trailing slash returns 400.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/partitions/{partitionId}//",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           400
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": null
+      }
+     ]
+    },
+    {
+     "name": "HealthCheckApiTest",
+     "seconds": 3.627,
+     "twin": "",
+     "group": null,
+     "tests": [
+      {
+       "name": "should_returnOkWithTrailingSlash",
+       "case": null,
+       "status": "passed",
+       "seconds": 2.062,
+       "record": {
+        "runs": "yes",
+        "intent": "Sends GET /liveness_check/ with a trailing slash as the privileged user and asserts the status is 200.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/liveness_check",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": null
+      },
+      {
+       "name": "should_returnOk",
+       "case": null,
+       "status": "passed",
+       "seconds": 1.565,
+       "record": {
+        "runs": "yes",
+        "intent": "Sends GET /liveness_check as the privileged user and asserts the status is 200.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/liveness_check",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": null
+      }
+     ]
+    },
+    {
+     "name": "ListPartitionsApiTest",
+     "seconds": 2.598,
+     "twin": "",
+     "group": null,
+     "tests": [
+      {
+       "name": "should_return400_when_makingHttpRequestWithoutValidUrl",
+       "case": null,
+       "status": "passed",
+       "seconds": 1.42,
+       "record": {
+        "runs": "yes",
+        "intent": "A GET to the partitions path with a doubled trailing slash returns status 400.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/partitions//",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           400
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": null
+      },
+      {
+       "name": "retrieve_partition_list",
+       "case": null,
+       "status": "passed",
+       "seconds": 1.178,
+       "record": {
+        "runs": "yes",
+        "intent": "Listing partitions as the privileged user returns status 200.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/partitions",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": null
+      }
+     ]
+    },
+    {
+     "name": "SwaggerApiTest",
+     "seconds": 4.058,
+     "twin": "",
+     "group": null,
+     "tests": [
+      {
+       "name": "shouldReturn200_whenSwaggerApiIsCalled",
+       "case": null,
+       "status": "passed",
+       "seconds": 1.705,
+       "record": {
+        "runs": "yes",
+        "intent": "Checks that a GET to the Swagger UI endpoint without a token returns status 200.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/swagger",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "none",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": null
+      },
+      {
+       "name": "shouldReturn200_whenSwaggerApiDocsIsCalled",
+       "case": null,
+       "status": "passed",
+       "seconds": 2.353,
+       "record": {
+        "runs": "yes",
+        "intent": "Checks that a GET to the API docs endpoint without a token returns status 200.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/api-docs",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "none",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": null
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "integration",
+   "commit": "0c5cb54695383194c5c54133bc65704cfcd79efc",
+   "passed": true,
+   "excluded": [],
+   "client_map_missing": "",
+   "unread": [],
+   "classes": [
+    {
+     "name": "TestCreatePartition",
+     "seconds": 17.717,
+     "twin": "",
+     "group": "keep",
+     "tests": [
+      {
+       "name": "should_return401_when_makingHttpRequestWithoutToken",
+       "case": null,
+       "status": "empty",
+       "seconds": 0.053,
+       "record": {
+        "runs": "empty",
+        "intent": "Overridden with an empty body, so it sends no request and asserts nothing.",
+        "weak": "The name promises a 401 for a request with no token, but the Azure override is empty and sends no request.",
+        "flags": [],
+        "calls": [],
+        "checks": []
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "sends nothing",
+        "reason": "sends no request",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return401_when_accessingWithCredentialsWithoutPermission",
+       "case": null,
+       "status": "empty",
+       "seconds": 0.0,
+       "record": {
+        "runs": "empty",
+        "intent": "Overridden with an empty body, so it sends no request and asserts nothing.",
+        "weak": "The name promises a 401 for a caller without permission, but the Azure override is empty and sends no request.",
+        "flags": [],
+        "calls": [],
+        "checks": []
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "sends nothing",
+        "reason": "sends no request",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return401_when_noAccessToken",
+       "case": null,
+       "status": "empty",
+       "seconds": 0.0,
+       "record": {
+        "runs": "empty",
+        "intent": "Overridden with an empty body, so it sends no request and asserts nothing.",
+        "weak": "The name promises a 401 without an access token, but the Azure override is empty and sends no request.",
+        "flags": [],
+        "calls": [],
+        "checks": []
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "sends nothing",
+        "reason": "sends no request",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return40XResponseCode_when_makingRequest_withInvalidPayload",
+       "case": null,
+       "status": "passed",
+       "seconds": 7.262,
+       "record": {
+        "runs": "yes",
+        "intent": "Creating a partition with an empty request body returns 400.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "POST",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           400
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "keep",
+        "reason": "no match",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return409_when_creatingSamePartitionTwice",
+       "case": null,
+       "status": "passed",
+       "seconds": 4.194,
+       "record": {
+        "runs": "yes",
+        "intent": "Creating the same partition a second time returns 409 after the first create returns 201.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "setup",
+          "verb": "POST",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           201
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         },
+         {
+          "role": "under test",
+          "verb": "POST",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           409
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         },
+         {
+          "role": "cleanup",
+          "verb": "DELETE",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "keep",
+        "reason": "no match",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return20XResponseCode_when_makingValidHttpsRequest",
+       "case": null,
+       "status": "passed",
+       "seconds": 2.343,
+       "record": {
+        "runs": "yes",
+        "intent": "Creating a partition with a valid body returns 201 and the expected CORS and security response headers.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "POST",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           201
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 2
+         },
+         {
+          "role": "cleanup",
+          "verb": "DELETE",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Methods",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Headers",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Origin",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Credentials",
+          "against": "constant"
+         },
+         {
+          "what": "header Content-Security-Policy",
+          "against": "constant"
+         },
+         {
+          "what": "header Strict-Transport-Security",
+          "against": "constant"
+         },
+         {
+          "what": "header Expires",
+          "against": "constant"
+         },
+         {
+          "what": "header X-Frame-Options",
+          "against": "constant"
+         },
+         {
+          "what": "header Cache-Control",
+          "against": "constant"
+         },
+         {
+          "what": "header X-XSS-Protection",
+          "against": "constant"
+         },
+         {
+          "what": "header X-Content-Type-Options",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "keep",
+        "reason": "no match",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_returnOk_when_makingHttpOptionsRequest",
+       "case": null,
+       "status": "passed",
+       "seconds": 2.7,
+       "record": {
+        "runs": "yes",
+        "intent": "An OPTIONS request on the partition path returns 200.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "OPTIONS",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         },
+         {
+          "role": "cleanup",
+          "verb": "DELETE",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "keep",
+        "reason": "no match",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return400_when_makingHttpRequestWithoutValidUrl",
+       "case": null,
+       "status": "passed",
+       "seconds": 1.165,
+       "record": {
+        "runs": "yes",
+        "intent": "Creating a partition on a path with a trailing double slash returns 400.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "POST",
+          "path": "/partitions/{partitionId}//",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           400
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "keep",
+        "reason": "no match",
+        "only_here": []
+       }
+      }
+     ]
+    },
+    {
+     "name": "TestDeletePartition",
+     "seconds": 11.363,
+     "twin": "",
+     "group": "keep",
+     "tests": [
+      {
+       "name": "should_return401_when_makingHttpRequestWithoutToken",
+       "case": null,
+       "status": "empty",
+       "seconds": 0.0,
+       "record": {
+        "runs": "empty",
+        "intent": "Overridden with an empty body, so it sends nothing and asserts nothing.",
+        "weak": "The name promises a 401 for a request without a token, but the override is empty and sends no request.",
+        "flags": [],
+        "calls": [],
+        "checks": []
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "sends nothing",
+        "reason": "sends no request",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return403_when_deletingSystemPartition",
+       "case": null,
+       "status": "passed",
+       "seconds": 2.14,
+       "record": {
+        "runs": "yes",
+        "intent": "After making sure the 'system' partition exists (201 or 409), deleting it returns 403.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "setup",
+          "verb": "POST",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           201,
+           409
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         },
+         {
+          "role": "under test",
+          "verb": "DELETE",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           403
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "keep",
+        "reason": "no match",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return401_when_accessingWithCredentialsWithoutPermission",
+       "case": null,
+       "status": "empty",
+       "seconds": 0.0,
+       "record": {
+        "runs": "empty",
+        "intent": "Overridden with an empty body, so it sends nothing and asserts nothing.",
+        "weak": "The name promises a 401 for a caller without permission, but the override is empty and sends no request.",
+        "flags": [],
+        "calls": [],
+        "checks": []
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "sends nothing",
+        "reason": "sends no request",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return401_when_noAccessToken",
+       "case": null,
+       "status": "empty",
+       "seconds": 0.001,
+       "record": {
+        "runs": "empty",
+        "intent": "Overridden with an empty body, so it sends nothing and asserts nothing.",
+        "weak": "The name promises a 401 for a request without an access token, but the override is empty and sends no request.",
+        "flags": [],
+        "calls": [],
+        "checks": []
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "sends nothing",
+        "reason": "sends no request",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return404_when_deletingNonExistedPartition",
+       "case": null,
+       "status": "passed",
+       "seconds": 1.115,
+       "record": {
+        "runs": "yes",
+        "intent": "Deleting a partition that was never created returns 404.",
+        "weak": "",
+        "flags": [
+         "retries past errors"
+        ],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "DELETE",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           404
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "keep",
+        "reason": "no match",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return20XResponseCode_when_makingValidHttpsRequest",
+       "case": null,
+       "status": "passed",
+       "seconds": 3.546,
+       "record": {
+        "runs": "yes",
+        "intent": "Deleting a newly created partition returns 204 with the expected CORS and security response headers.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "setup",
+          "verb": "POST",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           201
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         },
+         {
+          "role": "under test",
+          "verb": "DELETE",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           204
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 2
+         },
+         {
+          "role": "cleanup",
+          "verb": "DELETE",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Methods",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Headers",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Origin",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Credentials",
+          "against": "constant"
+         },
+         {
+          "what": "header Content-Security-Policy",
+          "against": "constant"
+         },
+         {
+          "what": "header Strict-Transport-Security",
+          "against": "constant"
+         },
+         {
+          "what": "header Expires",
+          "against": "constant"
+         },
+         {
+          "what": "header X-Frame-Options",
+          "against": "constant"
+         },
+         {
+          "what": "header Cache-Control",
+          "against": "constant"
+         },
+         {
+          "what": "header X-XSS-Protection",
+          "against": "constant"
+         },
+         {
+          "what": "header X-Content-Type-Options",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "keep",
+        "reason": "no match",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_returnOk_when_makingHttpOptionsRequest",
+       "case": null,
+       "status": "passed",
+       "seconds": 3.491,
+       "record": {
+        "runs": "yes",
+        "intent": "An OPTIONS request on a newly created partition's path returns 200.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "setup",
+          "verb": "POST",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           201
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         },
+         {
+          "role": "under test",
+          "verb": "OPTIONS",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         },
+         {
+          "role": "cleanup",
+          "verb": "DELETE",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "keep",
+        "reason": "no match",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return400_when_makingHttpRequestWithoutValidUrl",
+       "case": null,
+       "status": "passed",
+       "seconds": 1.07,
+       "record": {
+        "runs": "yes",
+        "intent": "A DELETE sent to the partition path with a trailing double slash returns 400.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "DELETE",
+          "path": "/partitions/{partitionId}//",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           400
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "keep",
+        "reason": "no match",
+        "only_here": []
+       }
+      }
+     ]
+    },
+    {
+     "name": "TestGetPartitionById",
+     "seconds": 12.424,
+     "twin": "GetPartitionByIdApiTest",
+     "group": "keep",
+     "tests": [
+      {
+       "name": "should_return401_when_makingHttpRequestWithoutToken",
+       "case": null,
+       "status": "empty",
+       "seconds": 0.0,
+       "record": {
+        "runs": "empty",
+        "intent": "Overridden with an empty body, so it sends nothing and asserts nothing.",
+        "weak": "The name promises a 401 without a token, but the Azure override is empty and sends nothing.",
+        "flags": [],
+        "calls": [],
+        "checks": []
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "sends nothing",
+        "reason": "sends no request",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return401_when_accessingWithCredentialsWithoutPermission",
+       "case": null,
+       "status": "empty",
+       "seconds": 0.0,
+       "record": {
+        "runs": "empty",
+        "intent": "Overridden with an empty body, so it sends nothing and asserts nothing.",
+        "weak": "The name promises a 401 for a caller without permission, but the Azure override is empty and sends nothing.",
+        "flags": [],
+        "calls": [],
+        "checks": []
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "sends nothing",
+        "reason": "sends no request",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return401_when_noAccessToken",
+       "case": null,
+       "status": "empty",
+       "seconds": 0.0,
+       "record": {
+        "runs": "empty",
+        "intent": "Overridden with an empty body, so it sends nothing and asserts nothing.",
+        "weak": "The name promises a 401 without an access token, but the Azure override is empty and sends nothing.",
+        "flags": [],
+        "calls": [],
+        "checks": []
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "sends nothing",
+        "reason": "sends no request",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return20XResponseCode_when_makingValidHttpsRequest",
+       "case": null,
+       "status": "passed",
+       "seconds": 3.629,
+       "record": {
+        "runs": "yes",
+        "intent": "Creates a partition, gets it by id, and asserts 200 plus fixed values for the CORS and security response headers.",
+        "weak": "The name promises an HTTPS request, but the code sends to the configured base URL as given, which is localhost:8080/ when ENVIRONMENT is unset.",
+        "flags": [],
+        "calls": [
+         {
+          "role": "setup",
+          "verb": "POST",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           201
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         },
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 2
+         },
+         {
+          "role": "cleanup",
+          "verb": "DELETE",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           204
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Methods",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Headers",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Origin",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Credentials",
+          "against": "constant"
+         },
+         {
+          "what": "header Content-Security-Policy",
+          "against": "constant"
+         },
+         {
+          "what": "header Strict-Transport-Security",
+          "against": "constant"
+         },
+         {
+          "what": "header Expires",
+          "against": "constant"
+         },
+         {
+          "what": "header X-Frame-Options",
+          "against": "constant"
+         },
+         {
+          "what": "header Cache-Control",
+          "against": "constant"
+         },
+         {
+          "what": "header X-XSS-Protection",
+          "against": "constant"
+         },
+         {
+          "what": "header X-Content-Type-Options",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "read_partition",
+        "verdict": "keep",
+        "reason": "own checks",
+        "only_here": [
+         "header Access-Control-Allow-Methods",
+         "header Access-Control-Allow-Headers",
+         "header Access-Control-Allow-Origin",
+         "header Access-Control-Allow-Credentials",
+         "header Content-Security-Policy",
+         "header Strict-Transport-Security",
+         "header Expires",
+         "header X-Frame-Options",
+         "header Cache-Control",
+         "header X-XSS-Protection",
+         "header X-Content-Type-Options"
+        ]
+       }
+      },
+      {
+       "name": "should_returnOk_when_makingHttpOptionsRequest",
+       "case": null,
+       "status": "passed",
+       "seconds": 7.722,
+       "record": {
+        "runs": "yes",
+        "intent": "Creates a partition, sends OPTIONS to its path, and asserts the status is 200.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "setup",
+          "verb": "POST",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           201
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         },
+         {
+          "role": "under test",
+          "verb": "OPTIONS",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         },
+         {
+          "role": "cleanup",
+          "verb": "DELETE",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           204
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "keep",
+        "reason": "no match",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return400_when_makingHttpRequestWithoutValidUrl",
+       "case": null,
+       "status": "passed",
+       "seconds": 1.073,
+       "record": {
+        "runs": "yes",
+        "intent": "Sends GET to the partition path with a trailing double slash and asserts the status is 400.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/partitions/{partitionId}//",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           400
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "should_return400_when_makingHttpRequestWithoutValidUrl",
+        "verdict": "covered",
+        "reason": "nothing",
+        "only_here": []
+       }
+      }
+     ]
+    },
+    {
+     "name": "TestGetVersionInfo",
+     "seconds": 1.24,
+     "twin": "GetInfoApiTest",
+     "group": "nothing lost",
+     "tests": [
+      {
+       "name": "should_returnInfo",
+       "case": null,
+       "status": "passed",
+       "seconds": 1.24,
+       "record": {
+        "runs": "yes",
+        "intent": "GET /info returns 200 with a JSON body whose groupId, artifactId, version, buildTime, branch, commitId and commitMessage are not null.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/info",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 2
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         },
+         {
+          "what": "content type",
+          "against": "constant"
+         },
+         {
+          "what": "field groupId",
+          "against": "constant"
+         },
+         {
+          "what": "field artifactId",
+          "against": "constant"
+         },
+         {
+          "what": "field version",
+          "against": "constant"
+         },
+         {
+          "what": "field buildTime",
+          "against": "constant"
+         },
+         {
+          "what": "field branch",
+          "against": "constant"
+         },
+         {
+          "what": "field commitId",
+          "against": "constant"
+         },
+         {
+          "what": "field commitMessage",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "should_returnInfo",
+        "verdict": "covered",
+        "reason": "nothing",
+        "only_here": []
+       }
+      }
+     ]
+    },
+    {
+     "name": "TestHealthCheck",
+     "seconds": 0.433,
+     "twin": "HealthCheckApiTest",
+     "group": "nothing lost",
+     "tests": [
+      {
+       "name": "should_returnOk",
+       "case": null,
+       "status": "passed",
+       "seconds": 0.274,
+       "record": {
+        "runs": "yes",
+        "intent": "Sends GET to the liveness check endpoint with the integration tester token and expects 200 OK.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/liveness_check",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "should_returnOk",
+        "verdict": "covered",
+        "reason": "nothing",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_returnTrailingOk",
+       "case": null,
+       "status": "passed",
+       "seconds": 0.159,
+       "record": {
+        "runs": "yes",
+        "intent": "Sends GET to the liveness check endpoint with a trailing slash and expects 200 OK.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/liveness_check",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "should_returnOkWithTrailingSlash",
+        "verdict": "covered",
+        "reason": "nothing",
+        "only_here": []
+       }
+      }
+     ]
+    },
+    {
+     "name": "TestListPartitions",
+     "seconds": 1.989,
+     "twin": "ListPartitionsApiTest",
+     "group": "keep",
+     "tests": [
+      {
+       "name": "should_notReturnSystemPartition_when_listPartitionIsCalled",
+       "case": null,
+       "status": "passed",
+       "seconds": 0.403,
+       "record": {
+        "runs": "yes",
+        "intent": "After the system partition is created or found to exist, the partition list body does not contain the text 'system'.",
+        "weak": "The list call's status is never checked, so an error response whose body lacks the word 'system' would also pass.",
+        "flags": [],
+        "calls": [
+         {
+          "role": "setup",
+          "verb": "POST",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           201,
+           409
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         },
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/partitions",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 2
+         }
+        ],
+        "checks": [
+         {
+          "what": "absence system",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "keep",
+        "reason": "no match",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return401_when_makingHttpRequestWithoutToken",
+       "case": null,
+       "status": "empty",
+       "seconds": 0.0,
+       "record": {
+        "runs": "empty",
+        "intent": "Overridden with an empty body, so it sends nothing and asserts nothing.",
+        "weak": "",
+        "flags": [],
+        "calls": [],
+        "checks": []
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "sends nothing",
+        "reason": "sends no request",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return401_when_accessingWithCredentialsWithoutPermission",
+       "case": null,
+       "status": "empty",
+       "seconds": 0.0,
+       "record": {
+        "runs": "empty",
+        "intent": "Overridden with an empty body, so it sends nothing and asserts nothing.",
+        "weak": "",
+        "flags": [],
+        "calls": [],
+        "checks": []
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "sends nothing",
+        "reason": "sends no request",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return401_when_noAccessToken",
+       "case": null,
+       "status": "empty",
+       "seconds": 0.001,
+       "record": {
+        "runs": "empty",
+        "intent": "Overridden with an empty body, so it sends nothing and asserts nothing.",
+        "weak": "",
+        "flags": [],
+        "calls": [],
+        "checks": []
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "sends nothing",
+        "reason": "sends no request",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return20XResponseCode_when_makingValidHttpsRequest",
+       "case": null,
+       "status": "passed",
+       "seconds": 0.591,
+       "record": {
+        "runs": "yes",
+        "intent": "Listing partitions with a privileged token returns 200 and the expected CORS and security response headers.",
+        "weak": "The name says HTTPS, but the request goes to the configured base URL as is (localhost locally), and nothing checks the scheme.",
+        "flags": [],
+        "calls": [
+         {
+          "role": "setup",
+          "verb": "POST",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           201
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         },
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/partitions",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 2
+         },
+         {
+          "role": "cleanup",
+          "verb": "DELETE",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           204
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Methods",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Headers",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Origin",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Credentials",
+          "against": "constant"
+         },
+         {
+          "what": "header Content-Security-Policy",
+          "against": "constant"
+         },
+         {
+          "what": "header Strict-Transport-Security",
+          "against": "constant"
+         },
+         {
+          "what": "header Expires",
+          "against": "constant"
+         },
+         {
+          "what": "header X-Frame-Options",
+          "against": "constant"
+         },
+         {
+          "what": "header Cache-Control",
+          "against": "constant"
+         },
+         {
+          "what": "header X-XSS-Protection",
+          "against": "constant"
+         },
+         {
+          "what": "header X-Content-Type-Options",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "retrieve_partition_list",
+        "verdict": "keep",
+        "reason": "own checks",
+        "only_here": [
+         "header Access-Control-Allow-Methods",
+         "header Access-Control-Allow-Headers",
+         "header Access-Control-Allow-Origin",
+         "header Access-Control-Allow-Credentials",
+         "header Content-Security-Policy",
+         "header Strict-Transport-Security",
+         "header Expires",
+         "header X-Frame-Options",
+         "header Cache-Control",
+         "header X-XSS-Protection",
+         "header X-Content-Type-Options"
+        ]
+       }
+      },
+      {
+       "name": "should_returnOk_when_makingHttpOptionsRequest",
+       "case": null,
+       "status": "passed",
+       "seconds": 0.613,
+       "record": {
+        "runs": "yes",
+        "intent": "An OPTIONS request on the partitions list path with a privileged token returns 200.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "setup",
+          "verb": "POST",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           201
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         },
+         {
+          "role": "under test",
+          "verb": "OPTIONS",
+          "path": "/partitions",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         },
+         {
+          "role": "cleanup",
+          "verb": "DELETE",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           204
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "keep",
+        "reason": "no match",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return400_when_makingHttpRequestWithoutValidUrl",
+       "case": null,
+       "status": "passed",
+       "seconds": 0.381,
+       "record": {
+        "runs": "yes",
+        "intent": "A GET on the partitions path with a doubled trailing slash returns 400.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/partitions//",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           400
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "should_return400_when_makingHttpRequestWithoutValidUrl",
+        "verdict": "covered",
+        "reason": "nothing",
+        "only_here": []
+       }
+      }
+     ]
+    },
+    {
+     "name": "TestSwaggerApi",
+     "seconds": 1.043,
+     "twin": "SwaggerApiTest",
+     "group": "keep",
+     "tests": [
+      {
+       "name": "shouldReturn200_whenSwaggerApiIsCalled",
+       "case": null,
+       "status": "passed",
+       "seconds": 0.587,
+       "record": {
+        "runs": "yes",
+        "intent": "Checks that an unauthenticated GET of the Swagger UI path returns 200.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/swagger",
+          "query": [],
+          "headers": [
+           {
+            "name": "Authorization",
+            "sent": "absent"
+           },
+           {
+            "name": "data-partition-id",
+            "sent": "absent"
+           }
+          ],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "none",
+          "partition": "none",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "shouldReturn200_whenSwaggerApiIsCalled",
+        "verdict": "keep",
+        "reason": "partition header",
+        "only_here": []
+       }
+      },
+      {
+       "name": "shouldReturn200_whenSwaggerApiDocsIsCalled",
+       "case": null,
+       "status": "passed",
+       "seconds": 0.456,
+       "record": {
+        "runs": "yes",
+        "intent": "Checks that an unauthenticated GET of the api-docs path returns 200.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "GET",
+          "path": "/api-docs",
+          "query": [],
+          "headers": [
+           {
+            "name": "Authorization",
+            "sent": "absent"
+           },
+           {
+            "name": "data-partition-id",
+            "sent": "absent"
+           }
+          ],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "none",
+          "partition": "none",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "shouldReturn200_whenSwaggerApiDocsIsCalled",
+        "verdict": "keep",
+        "reason": "partition header",
+        "only_here": []
+       }
+      }
+     ]
+    },
+    {
+     "name": "TestUpdatePartition",
+     "seconds": 12.576,
+     "twin": "",
+     "group": "keep",
+     "tests": [
+      {
+       "name": "should_return401_when_makingHttpRequestWithoutToken",
+       "case": null,
+       "status": "empty",
+       "seconds": 0.018,
+       "record": {
+        "runs": "empty",
+        "intent": "Overridden with an empty body; it sends nothing and asserts nothing.",
+        "weak": "",
+        "flags": [],
+        "calls": [],
+        "checks": []
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "sends nothing",
+        "reason": "sends no request",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return401_when_accessingWithCredentialsWithoutPermission",
+       "case": null,
+       "status": "empty",
+       "seconds": 0.0,
+       "record": {
+        "runs": "empty",
+        "intent": "Overridden with an empty body; it sends nothing and asserts nothing.",
+        "weak": "",
+        "flags": [],
+        "calls": [],
+        "checks": []
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "sends nothing",
+        "reason": "sends no request",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return401_when_noAccessToken",
+       "case": null,
+       "status": "empty",
+       "seconds": 0.0,
+       "record": {
+        "runs": "empty",
+        "intent": "Overridden with an empty body; it sends nothing and asserts nothing.",
+        "weak": "",
+        "flags": [],
+        "calls": [],
+        "checks": []
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "sends nothing",
+        "reason": "sends no request",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return400_when_updatingPartitionWithIdField",
+       "case": null,
+       "status": "passed",
+       "seconds": 1.033,
+       "record": {
+        "runs": "yes",
+        "intent": "Updating an existing partition with an 'id' property in the body returns 400.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "setup",
+          "verb": "POST",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           201
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         },
+         {
+          "role": "under test",
+          "verb": "PATCH",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           400
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         },
+         {
+          "role": "cleanup",
+          "verb": "DELETE",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           204
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "keep",
+        "reason": "no match",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return20XResponseCode_when_makingValidHttpsRequest",
+       "case": null,
+       "status": "passed",
+       "seconds": 4.564,
+       "record": {
+        "runs": "yes",
+        "intent": "Updating an existing partition returns 204 with the expected CORS and security response headers.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "setup",
+          "verb": "POST",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           201
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         },
+         {
+          "role": "under test",
+          "verb": "PATCH",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           204
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 2
+         },
+         {
+          "role": "cleanup",
+          "verb": "DELETE",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           204
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Methods",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Headers",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Origin",
+          "against": "constant"
+         },
+         {
+          "what": "header Access-Control-Allow-Credentials",
+          "against": "constant"
+         },
+         {
+          "what": "header Content-Security-Policy",
+          "against": "constant"
+         },
+         {
+          "what": "header Strict-Transport-Security",
+          "against": "constant"
+         },
+         {
+          "what": "header Expires",
+          "against": "constant"
+         },
+         {
+          "what": "header X-Frame-Options",
+          "against": "constant"
+         },
+         {
+          "what": "header Cache-Control",
+          "against": "constant"
+         },
+         {
+          "what": "header X-XSS-Protection",
+          "against": "constant"
+         },
+         {
+          "what": "header X-Content-Type-Options",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "keep",
+        "reason": "no match",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return404_when_updatingNonExistentPartition",
+       "case": null,
+       "status": "passed",
+       "seconds": 1.391,
+       "record": {
+        "runs": "yes",
+        "intent": "Updating a partition that does not exist returns 404.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "PATCH",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           404
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "keep",
+        "reason": "no match",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_returnOk_when_makingHttpOptionsRequest",
+       "case": null,
+       "status": "passed",
+       "seconds": 4.2,
+       "record": {
+        "runs": "yes",
+        "intent": "An OPTIONS request on an existing partition's URL returns 200.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "setup",
+          "verb": "POST",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           201
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         },
+         {
+          "role": "under test",
+          "verb": "OPTIONS",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           200
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         },
+         {
+          "role": "cleanup",
+          "verb": "DELETE",
+          "path": "/partitions/{partitionId}",
+          "query": [],
+          "headers": [],
+          "body": [],
+          "status": [
+           204
+          ],
+          "caller": "deploy",
+          "partition": null,
+          "grade": null
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "keep",
+        "reason": "no match",
+        "only_here": []
+       }
+      },
+      {
+       "name": "should_return400_when_makingHttpRequestWithoutValidUrl",
+       "case": null,
+       "status": "passed",
+       "seconds": 1.37,
+       "record": {
+        "runs": "yes",
+        "intent": "A PATCH to the partition URL with a doubled trailing slash returns 400.",
+        "weak": "",
+        "flags": [],
+        "calls": [
+         {
+          "role": "under test",
+          "verb": "PATCH",
+          "path": "/partitions/{partitionId}//",
+          "query": [],
+          "headers": [],
+          "body": [
+           "properties"
+          ],
+          "status": [
+           400
+          ],
+          "caller": "deploy",
+          "partition": "sent",
+          "grade": 1
+         }
+        ],
+        "checks": [
+         {
+          "what": "status",
+          "against": "constant"
+         }
+        ]
+       },
+       "repeat": {
+        "twin": "",
+        "verdict": "keep",
+        "reason": "no match",
+        "only_here": []
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "rows": [
+  {
+   "id": "GET /readiness_check :: 200",
+   "documented": true,
+   "suites": {}
+  },
+  {
+   "id": "GET /partitions :: 200",
+   "documented": true,
+   "suites": {
+    "acceptance": {
+     "grade": 1,
+     "tests": [
+      "ListPartitionsApiTest.retrieve_partition_list"
+     ]
+    },
+    "integration": {
+     "grade": 2,
+     "tests": [
+      "TestListPartitions.should_return20XResponseCode_when_makingValidHttpsRequest"
+     ]
+    }
+   }
+  },
+  {
+   "id": "GET /partitions :: 400",
+   "documented": true,
+   "suites": {}
+  },
+  {
+   "id": "GET /partitions :: 401",
+   "documented": true,
+   "suites": {}
+  },
+  {
+   "id": "GET /partitions :: 403",
+   "documented": true,
+   "suites": {}
+  },
+  {
+   "id": "GET /partitions :: 404",
+   "documented": true,
+   "suites": {}
+  },
+  {
+   "id": "GET /partitions/{partitionId} :: 200",
+   "documented": true,
+   "suites": {
+    "acceptance": {
+     "grade": 1,
+     "tests": [
+      "GetPartitionByIdApiTest.read_partition"
+     ]
+    },
+    "integration": {
+     "grade": 2,
+     "tests": [
+      "TestGetPartitionById.should_return20XResponseCode_when_makingValidHttpsRequest"
+     ]
+    }
+   }
+  },
+  {
+   "id": "GET /partitions/{partitionId} :: 400",
+   "documented": true,
+   "suites": {}
+  },
+  {
+   "id": "GET /partitions/{partitionId} :: 401",
+   "documented": true,
+   "suites": {}
+  },
+  {
+   "id": "GET /partitions/{partitionId} :: 403",
+   "documented": true,
+   "suites": {}
+  },
+  {
+   "id": "GET /partitions/{partitionId} :: 404",
+   "documented": true,
+   "suites": {
+    "acceptance": {
+     "grade": 1,
+     "tests": [
+      "GetPartitionByIdApiTest.read_not_existing_partition"
+     ]
+    }
+   }
+  },
+  {
+   "id": "GET /liveness_check :: 200",
+   "documented": true,
+   "suites": {
+    "acceptance": {
+     "grade": 1,
+     "tests": [
+      "HealthCheckApiTest.should_returnOkWithTrailingSlash",
+      "HealthCheckApiTest.should_returnOk"
+     ]
+    },
+    "integration": {
+     "grade": 1,
+     "tests": [
+      "TestHealthCheck.should_returnOk",
+      "TestHealthCheck.should_returnTrailingOk"
+     ]
+    }
+   }
+  },
+  {
+   "id": "GET /info :: 200",
+   "documented": true,
+   "suites": {
+    "acceptance": {
+     "grade": 2,
+     "tests": [
+      "GetInfoApiTest.should_returnInfoWithTrailingSlash",
+      "GetInfoApiTest.should_returnInfo"
+     ]
+    },
+    "integration": {
+     "grade": 2,
+     "tests": [
+      "TestGetVersionInfo.should_returnInfo"
+     ]
+    }
+   }
+  },
+  {
+   "id": "GET /partitions/{partitionId}// :: 400",
+   "documented": false,
+   "suites": {
+    "acceptance": {
+     "grade": 1,
+     "tests": [
+      "GetPartitionByIdApiTest.should_return400_when_makingHttpRequestWithoutValidUrl"
+     ]
+    },
+    "integration": {
+     "grade": 1,
+     "tests": [
+      "TestGetPartitionById.should_return400_when_makingHttpRequestWithoutValidUrl"
+     ]
+    }
+   }
+  },
+  {
+   "id": "GET /partitions// :: 400",
+   "documented": false,
+   "suites": {
+    "acceptance": {
+     "grade": 1,
+     "tests": [
+      "ListPartitionsApiTest.should_return400_when_makingHttpRequestWithoutValidUrl"
+     ]
+    },
+    "integration": {
+     "grade": 1,
+     "tests": [
+      "TestListPartitions.should_return400_when_makingHttpRequestWithoutValidUrl"
+     ]
+    }
+   }
+  },
+  {
+   "id": "GET /swagger :: 200",
+   "documented": false,
+   "suites": {
+    "acceptance": {
+     "grade": 1,
+     "tests": [
+      "SwaggerApiTest.shouldReturn200_whenSwaggerApiIsCalled"
+     ]
+    },
+    "integration": {
+     "grade": 1,
+     "tests": [
+      "TestSwaggerApi.shouldReturn200_whenSwaggerApiIsCalled"
+     ]
+    }
+   }
+  },
+  {
+   "id": "GET /api-docs :: 200",
+   "documented": false,
+   "suites": {
+    "acceptance": {
+     "grade": 1,
+     "tests": [
+      "SwaggerApiTest.shouldReturn200_whenSwaggerApiDocsIsCalled"
+     ]
+    },
+    "integration": {
+     "grade": 1,
+     "tests": [
+      "TestSwaggerApi.shouldReturn200_whenSwaggerApiDocsIsCalled"
+     ]
+    }
+   }
+  },
+  {
+   "id": "POST /partitions/{partitionId} :: 400",
+   "documented": false,
+   "suites": {
+    "integration": {
+     "grade": 1,
+     "tests": [
+      "TestCreatePartition.should_return40XResponseCode_when_makingRequest_withInvalidPayload"
+     ]
+    }
+   }
+  },
+  {
+   "id": "POST /partitions/{partitionId} :: 409",
+   "documented": false,
+   "suites": {
+    "integration": {
+     "grade": 1,
+     "tests": [
+      "TestCreatePartition.should_return409_when_creatingSamePartitionTwice"
+     ]
+    }
+   }
+  },
+  {
+   "id": "POST /partitions/{partitionId} :: 201",
+   "documented": false,
+   "suites": {
+    "integration": {
+     "grade": 2,
+     "tests": [
+      "TestCreatePartition.should_return20XResponseCode_when_makingValidHttpsRequest"
+     ]
+    }
+   }
+  },
+  {
+   "id": "OPTIONS /partitions/{partitionId} :: 200",
+   "documented": false,
+   "suites": {
+    "integration": {
+     "grade": 1,
+     "tests": [
+      "TestCreatePartition.should_returnOk_when_makingHttpOptionsRequest",
+      "TestDeletePartition.should_returnOk_when_makingHttpOptionsRequest",
+      "TestGetPartitionById.should_returnOk_when_makingHttpOptionsRequest",
+      "TestUpdatePartition.should_returnOk_when_makingHttpOptionsRequest"
+     ]
+    }
+   }
+  },
+  {
+   "id": "POST /partitions/{partitionId}// :: 400",
+   "documented": false,
+   "suites": {
+    "integration": {
+     "grade": 1,
+     "tests": [
+      "TestCreatePartition.should_return400_when_makingHttpRequestWithoutValidUrl"
+     ]
+    }
+   }
+  },
+  {
+   "id": "DELETE /partitions/{partitionId} :: 403",
+   "documented": false,
+   "suites": {
+    "integration": {
+     "grade": 1,
+     "tests": [
+      "TestDeletePartition.should_return403_when_deletingSystemPartition"
+     ]
+    }
+   }
+  },
+  {
+   "id": "DELETE /partitions/{partitionId} :: 404",
+   "documented": false,
+   "suites": {
+    "integration": {
+     "grade": 1,
+     "tests": [
+      "TestDeletePartition.should_return404_when_deletingNonExistedPartition"
+     ]
+    }
+   }
+  },
+  {
+   "id": "DELETE /partitions/{partitionId} :: 204",
+   "documented": false,
+   "suites": {
+    "integration": {
+     "grade": 2,
+     "tests": [
+      "TestDeletePartition.should_return20XResponseCode_when_makingValidHttpsRequest"
+     ]
+    }
+   }
+  },
+  {
+   "id": "DELETE /partitions/{partitionId}// :: 400",
+   "documented": false,
+   "suites": {
+    "integration": {
+     "grade": 1,
+     "tests": [
+      "TestDeletePartition.should_return400_when_makingHttpRequestWithoutValidUrl"
+     ]
+    }
+   }
+  },
+  {
+   "id": "OPTIONS /partitions :: 200",
+   "documented": false,
+   "suites": {
+    "integration": {
+     "grade": 1,
+     "tests": [
+      "TestListPartitions.should_returnOk_when_makingHttpOptionsRequest"
+     ]
+    }
+   }
+  },
+  {
+   "id": "PATCH /partitions/{partitionId} :: 400",
+   "documented": false,
+   "suites": {
+    "integration": {
+     "grade": 1,
+     "tests": [
+      "TestUpdatePartition.should_return400_when_updatingPartitionWithIdField"
+     ]
+    }
+   }
+  },
+  {
+   "id": "PATCH /partitions/{partitionId} :: 204",
+   "documented": false,
+   "suites": {
+    "integration": {
+     "grade": 2,
+     "tests": [
+      "TestUpdatePartition.should_return20XResponseCode_when_makingValidHttpsRequest"
+     ]
+    }
+   }
+  },
+  {
+   "id": "PATCH /partitions/{partitionId} :: 404",
+   "documented": false,
+   "suites": {
+    "integration": {
+     "grade": 1,
+     "tests": [
+      "TestUpdatePartition.should_return404_when_updatingNonExistentPartition"
+     ]
+    }
+   }
+  },
+  {
+   "id": "PATCH /partitions/{partitionId}// :: 400",
+   "documented": false,
+   "suites": {
+    "integration": {
+     "grade": 1,
+     "tests": [
+      "TestUpdatePartition.should_return400_when_makingHttpRequestWithoutValidUrl"
+     ]
+    }
+   }
+  }
+ ],
+ "findings": [
+  {
+   "title": "System-partition exclusion ignores status",
+   "severity": "high",
+   "suite": "integration",
+   "detail": "The test makes sure the system partition exists, then lists partitions and checks only that the body lacks the text 'system'. It never checks the list call's status. An error response, or an empty list, passes as long as the word 'system' is absent. So the test passes even when listing is broken.",
+   "tests": [
+    "TestListPartitions.should_notReturnSystemPartition_when_listPartitionIsCalled"
+   ]
+  },
+  {
+   "title": "Delete-404 test retries past errors",
+   "severity": "medium",
+   "suite": "integration",
+   "detail": "The test deletes a partition that was never created and expects 404. Its record carries the 'retries past errors' flag, so errors on earlier attempts do not fail it. Only the final status is checked, so a service that first fails on missing partitions can still pass.",
+   "tests": [
+    "TestDeletePartition.should_return404_when_deletingNonExistedPartition"
+   ]
+  },
+  {
+   "title": "Read-by-id ignores the body",
+   "severity": "low",
+   "suite": "acceptance",
+   "detail": "The stated intent is that reading the configured partition returns 200 with a response body. The test checks only the status. An empty or wrong body still passes.",
+   "tests": [
+    "GetPartitionByIdApiTest.read_partition"
+   ]
+  },
+  {
+   "title": "HTTPS named but not checked",
+   "severity": "low",
+   "suite": "integration",
+   "detail": "These tests are named for valid HTTPS requests. They send to the configured base URL as given, which is localhost:8080/ when ENVIRONMENT is unset. Nothing checks the scheme, so they say nothing about HTTPS.",
+   "tests": [
+    "TestGetPartitionById.should_return20XResponseCode_when_makingValidHttpsRequest",
+    "TestListPartitions.should_return20XResponseCode_when_makingValidHttpsRequest"
+   ]
+  }
+ ],
+ "gaps": [
+  {
+   "text": "No test sends a request without a token or with an unprivileged caller to the partition endpoints. Every 401 test is an empty override.",
+   "rows": [
+    "GET /partitions :: 401",
+    "GET /partitions :: 403",
+    "GET /partitions/{partitionId} :: 401",
+    "GET /partitions/{partitionId} :: 403"
+   ]
+  },
+  {
+   "text": "No test reads a partition back after create, update or delete to confirm what was stored, changed or removed.",
+   "rows": []
+  },
+  {
+   "text": "No test compares the partition properties returned by get-by-id or list with what was created.",
+   "rows": []
+  },
+  {
+   "text": "No test calls the readiness check endpoint.",
+   "rows": [
+    "GET /readiness_check :: 200"
+   ]
+  },
+  {
+   "text": "No test reaches the 400 or 404 responses of the list endpoint, or the 400 response of get-by-id on a well-formed path.",
+   "rows": [
+    "GET /partitions :: 400",
+    "GET /partitions :: 404",
+    "GET /partitions/{partitionId} :: 400"
+   ]
+  }
+ ],
+ "source_check": {
+  "by": "AI agent",
+  "checked": 26,
+  "wrong": 0,
+  "wrong_verdicts": 0
+ },
+ "stamp": "cb2ccfab1605843326d808531a51cea5ef6e36f69c34d760aaa457e0344c3a69"
+}
